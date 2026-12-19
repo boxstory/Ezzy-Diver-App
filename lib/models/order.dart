@@ -102,6 +102,12 @@ class Order {
   final DateTime? completedAt;
   final String? failureReason;
 
+  /// Cash-on-delivery amount for this order (QAR); null or 0 when not COD.
+  final int? codAmount;
+
+  /// Payment method recorded at delivery (cash/pos/fawran), when known.
+  final String? paymentMethod;
+
   /// A server URL once uploaded, or a local file path while waiting to upload.
   final String? proofOfDelivery;
 
@@ -129,6 +135,8 @@ class Order {
     required this.items,
     this.completedAt,
     this.failureReason,
+    this.codAmount,
+    this.paymentMethod,
     this.proofOfDelivery,
     this.updatedAt,
     this.pendingSync = false,
@@ -141,6 +149,8 @@ class Order {
     OrderStatus? status,
     DateTime? completedAt,
     String? failureReason,
+    int? codAmount,
+    String? paymentMethod,
     String? proofOfDelivery,
     bool? pendingSync,
     bool clearCompletedAt = false,
@@ -163,6 +173,8 @@ class Order {
       items: items,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       failureReason: failureReason ?? this.failureReason,
+      codAmount: codAmount ?? this.codAmount,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       proofOfDelivery: proofOfDelivery ?? this.proofOfDelivery,
       updatedAt: updatedAt,
       pendingSync: pendingSync ?? this.pendingSync,
@@ -194,6 +206,8 @@ class Order {
           .toList(),
       completedAt: _date(j['completedAt']),
       failureReason: j['failureReason'] as String?,
+      codAmount: (j['codAmount'] as num?)?.toInt(),
+      paymentMethod: j['paymentMethod'] as String?,
       proofOfDelivery: j['proofUrl'] as String?,
       updatedAt: _date(j['updatedAt']),
     );
@@ -221,6 +235,8 @@ class Order {
         'items': items.map((i) => i.toJson()).toList(),
         'completedAt': completedAt?.toUtc().toIso8601String(),
         'failureReason': failureReason,
+        'codAmount': codAmount,
+        'paymentMethod': paymentMethod,
         'proofUrl': proofOfDelivery,
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
