@@ -79,10 +79,23 @@ class EzzyApiService implements ApiService {
 
   @override
   Future<Order> updateOrderStatus(String orderId, OrderStatus status) async {
-    // Only the "start" transition reaches here; map it to the backend's vocab.
-    final wire = status == OrderStatus.inProgress ? 'out_for_delivery' : status.wire;
-    final j = await _send('POST', 'driver/tasks/$orderId/status/', body: {'status': wire});
-    return _orderFrom(j, orderId);
+    if (status != OrderStatus.inProgress) {
+      final j = await _send('POST', 'driver/tasks/$orderId/status/', body: {'status': status.wire});
+      return _orderFrom(j, orderId);
+    }
+    // "Start" maps to out_for_delivery, but the backend state machine only
+    // allows that from `accepted` or later (state_machine.py DRIVER_TRANSITIONS).
+    // A freshly assigned task is rejected with a 400 — so on a validation
+    // failure we accept the task first, then retry, instead of dropping Start.
+    Future<Order> post(String wire) async =>
+        _orderFrom(await _send('POST', 'driver/tasks/$orderId/status/', body: {'status': wire}), orderId);
+    try {
+      return await post('out_for_delivery');
+    } on ApiException catch (e) {
+      if (e.kind != ApiErrorKind.validation) rethrow;
+      await _send('POST', 'driver/tasks/$orderId/status/', body: {'status': 'accepted'});
+      return post('out_for_delivery');
+    }
   }
 
   @override

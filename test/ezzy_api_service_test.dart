@@ -122,6 +122,42 @@ void main() {
     expect(o.status, OrderStatus.inProgress);
   });
 
+  test('start escalates to accept then out_for_delivery when the first transition is rejected', () async {
+    // A freshly `assigned` task cannot go straight to out_for_delivery: the
+    // backend state machine only allows that from `accepted` or later. The
+    // adapter must accept first, then retry, rather than drop the Start.
+    final posted = <String>[];
+    final client = MockClient((r) async {
+      final wire = (jsonDecode(r.body) as Map)['status'] as String;
+      posted.add(wire);
+      if (wire == 'out_for_delivery' && posted.where((s) => s == 'accepted').isEmpty) {
+        // First out_for_delivery, before any accept: state machine rejects it.
+        return http.Response(
+            jsonEncode({'error': 'Driver cannot move task from assigned to out_for_delivery'}), 400);
+      }
+      return http.Response(
+          jsonEncode({'task': {'id': 7, 'dl_task_status': wire}}), 200);
+    });
+    final o = await make(client, await authedSession())
+        .updateOrderStatus('7', OrderStatus.inProgress);
+    expect(posted, ['out_for_delivery', 'accepted', 'out_for_delivery']);
+    expect(o.status, OrderStatus.inProgress);
+  });
+
+  test('start does not escalate on a non-validation error (e.g. 404)', () async {
+    final posted = <String>[];
+    final client = MockClient((r) async {
+      posted.add((jsonDecode(r.body) as Map)['status'] as String);
+      return http.Response(jsonEncode({'error': 'Task not found'}), 404);
+    });
+    final api = make(client, await authedSession());
+    await expectLater(
+      api.updateOrderStatus('7', OrderStatus.inProgress),
+      throwsA(predicate((e) => e is ApiException && e.kind == ApiErrorKind.notFound)),
+    );
+    expect(posted, ['out_for_delivery']); // no accept retry on a hard failure
+  });
+
   test('deliver posts multipart to complete with COD fields', () async {
     late http.Request req;
     final client = MockClient((r) async {

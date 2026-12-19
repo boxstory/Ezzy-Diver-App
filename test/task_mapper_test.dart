@@ -37,6 +37,51 @@ void main() {
       expect(o.codAmount, 120);
     });
 
+    test('detail-serializer shape reads customer fields nested under order', () {
+      // Mutating endpoints (status/complete) and the task-detail endpoint
+      // return DeliveryTaskSerializer, where customer_name/customer_address/
+      // customer_phone/cod_amount live under a nested `order` object, not at
+      // the top level. The Order must still come out fully populated.
+      final o = taskToOrder({
+        'id': 7,
+        'dl_task_status': 'out_for_delivery',
+        'order': {
+          'customer_name': 'Alya',
+          'customer_phone': '+97455',
+          'customer_address': 'West Bay, Doha',
+          'cod_amount': 120,
+          'payment_method': 'cash',
+        },
+      });
+      expect(o.id, '7');
+      expect(o.status, OrderStatus.inProgress);
+      expect(o.recipientName, 'Alya');
+      expect(o.recipientPhone, '+97455');
+      expect(o.address, 'West Bay, Doha');
+      expect(o.codAmount, 120);
+      expect(o.paymentMethod, 'cash');
+    });
+
+    test('top-level customer fields win over nested order fields', () {
+      // The list serializer flattens customer_* to the top level. When both
+      // are present (defensive), the top-level flat value is authoritative.
+      final o = taskToOrder({
+        'id': 7,
+        'customer_name': 'Flat',
+        'customer_address': 'Flat Addr',
+        'cod_amount': 50,
+        'dl_task_status': 'assigned',
+        'order': {
+          'customer_name': 'Nested',
+          'customer_address': 'Nested Addr',
+          'cod_amount': 999,
+        },
+      });
+      expect(o.recipientName, 'Flat');
+      expect(o.address, 'Flat Addr');
+      expect(o.codAmount, 50);
+    });
+
     test('minimal/null task does not throw and defaults safely', () {
       final o = taskToOrder({'id': 8, 'dl_task_status': 'picked_up'});
       expect(o.id, '8');

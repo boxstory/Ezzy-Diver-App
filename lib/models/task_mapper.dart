@@ -36,12 +36,18 @@ OrderStatus mapTaskStatus(String dl) {
 /// list payload.
 Order taskToOrder(Map<String, dynamic> j) {
   String str(Object? v) => v?.toString() ?? '';
+  // The list serializer flattens customer_*/cod_amount to the top level; the
+  // detail serializer (returned by status/complete/detail endpoints) nests
+  // them under `order`. Read top-level first, then fall back to `order`, so a
+  // mutation response never blanks out the Order's name/address/COD.
+  final order = j['order'] is Map ? (j['order'] as Map) : const {};
+  Object? field(String key) => j[key] ?? order[key];
   final date = j['dl_task_date'];
   return Order(
     id: str(j['id']),
-    recipientName: str(j['customer_name']),
-    recipientPhone: j['customer_phone']?.toString(),
-    address: str(j['customer_address']),
+    recipientName: str(field('customer_name')),
+    recipientPhone: field('customer_phone')?.toString(),
+    address: str(field('customer_address')),
     city: '',
     zipCode: '',
     location: null,
@@ -53,8 +59,8 @@ Order taskToOrder(Map<String, dynamic> j) {
     pickupWindow: const TimeWindow(),
     status: mapTaskStatus(str(j['dl_task_status'])),
     items: const [],
-    codAmount: (j['cod_amount'] as num?)?.toInt(),
-    paymentMethod: j['payment_method'] as String?,
+    codAmount: (field('cod_amount') as num?)?.toInt(),
+    paymentMethod: field('payment_method') as String?,
     updatedAt: j['updated_at'] is String ? DateTime.tryParse(j['updated_at'] as String) : null,
   );
 }
