@@ -124,7 +124,12 @@ class TaskCard extends StatelessWidget {
                     onPressed: () async {
                       final r = await showProofDialog(context, order);
                       if (r != null && context.mounted) {
-                        _call(context, () => p.deliver(order.id, File(r.photoPath), receivedBy: r.receivedBy, otp: r.otp));
+                        _call(context, () => p.deliver(order.id, File(r.photoPath),
+                            receivedBy: r.receivedBy,
+                            otp: r.otp,
+                            codCollected: r.codCollected,
+                            codAmountCollected: r.codAmountCollected,
+                            paymentMethod: r.paymentMethod));
                       }
                     },
                   ),

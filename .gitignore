@@ -14,3 +14,4 @@ pubspec.lock.bak
 .env
 *.env
 *.local
+.superpowers/

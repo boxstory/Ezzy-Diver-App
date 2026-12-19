@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'config.dart';
 import 'services/api_service.dart';
 import 'services/mock_api_service.dart';
-import 'services/rest_api_service.dart';
+import 'services/ezzy_api_service.dart';
 import 'services/session_store.dart';
 import 'services/offline_queue.dart';
 import 'services/error_reporter.dart';
@@ -22,7 +22,7 @@ void main() {
   final session = SessionStore();
   final ApiService api = AppConfig.useMock
       ? MockApiService()
-      : RestApiService(baseUrl: AppConfig.apiBaseUrl, session: session);
+      : EzzyApiService(baseUrl: AppConfig.apiBaseUrl, session: session);
   final auth = AuthProvider(api, session);
   api.onUnauthorized = auth.handleExpiredSession;
   ErrorReporter.install(api);

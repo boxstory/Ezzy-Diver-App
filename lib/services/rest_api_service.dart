@@ -93,7 +93,12 @@ class RestApiService implements ApiService {
           body: {'scheduledAt': when.toUtc().toIso8601String()}));
 
   @override
-  Future<Order> addProofOfDelivery(String orderId, File photo, {String? receivedBy, String? otp}) async {
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      int? codAmountCollected,
+      String? paymentMethod}) async {
     Future<http.BaseRequest> build() async {
       final req = http.MultipartRequest('POST', _url('orders/${Uri.encodeComponent(orderId)}/proof'));
       req.files.add(await http.MultipartFile.fromPath('photo', photo.path));

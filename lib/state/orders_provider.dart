@@ -164,9 +164,28 @@ class OrdersProvider extends ChangeNotifier {
   Future<void> start(String id) =>
       _apply(id, 'start', {}, _find(id).copyWith(status: OrderStatus.inProgress, clearCompletedAt: true));
 
-  Future<void> deliver(String id, File photo, {String? receivedBy, String? otp}) =>
-      _apply(id, 'deliver', {'path': photo.path, 'receivedBy': receivedBy, 'otp': otp},
-      _find(id).copyWith(status: OrderStatus.delivered, proofOfDelivery: photo.path, completedAt: DateTime.now()));
+  Future<void> deliver(String id, File photo,
+          {String? receivedBy,
+          String? otp,
+          bool codCollected = false,
+          int? codAmountCollected,
+          String? paymentMethod}) =>
+      _apply(
+          id,
+          'deliver',
+          {
+            'path': photo.path,
+            'receivedBy': receivedBy,
+            'otp': otp,
+            'codCollected': codCollected,
+            'codAmountCollected': codAmountCollected,
+            'paymentMethod': paymentMethod,
+          },
+          _find(id).copyWith(
+              status: OrderStatus.delivered,
+              proofOfDelivery: photo.path,
+              paymentMethod: paymentMethod,
+              completedAt: DateTime.now()));
 
   Future<void> fail(String id, String reason) => _apply(id, 'fail', {'reason': reason},
       _find(id).copyWith(status: OrderStatus.failed, failureReason: reason, completedAt: DateTime.now()));

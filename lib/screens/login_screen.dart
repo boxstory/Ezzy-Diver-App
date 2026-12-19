@@ -54,7 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder()),
+                          decoration: const InputDecoration(labelText: 'Username or Email', border: OutlineInputBorder()),
                           validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
                         ),
                         const SizedBox(height: 16),
