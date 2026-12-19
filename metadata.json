@@ -1,7 +1,0 @@
-{
-  "name": "EZZY Delivery",
-  "description": "A comprehensive delivery management application for EZZY Delivery drivers. This app allows drivers to log in, view their assigned jobs, track task statuses from pickup to completion, provide proof of delivery, and manage their order lists.",
-  "requestFramePermissions": [
-    "camera"
-  ]
-}

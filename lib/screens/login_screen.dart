@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/auth_provider.dart';
+import '../widgets/ezzy_logo.dart';
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final _form = GlobalKey<FormState>();
+  final _email = TextEditingController(text: 'driver@3pl.com');
+  final _password = TextEditingController(text: 'password123');
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_form.currentState!.validate()) {
+      context.read<AuthProvider>().login(_email.text, _password.text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(children: [
+                const EzzyLogo(size: 80),
+                const SizedBox(height: 16),
+                Text('EZZY Delivery', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                const Text('WAY WISHES REACH YOU', style: TextStyle(color: Colors.black54)),
+                const SizedBox(height: 32),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Form(
+                      key: _form,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        TextFormField(
+                          controller: _email,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                          decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder()),
+                          validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+                        ),
+                        const SizedBox(height: 16),
+                        TextFormField(
+                          controller: _password,
+                          obscureText: true,
+                          decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+                          validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
+                          onFieldSubmitted: (_) => _submit(),
+                        ),
+                        if (auth.error != null) ...[
+                          const SizedBox(height: 12),
+                          Text(auth.error!, style: const TextStyle(color: Colors.red)),
+                        ],
+                        const SizedBox(height: 20),
+                        FilledButton(
+                          onPressed: auth.isLoading ? null : _submit,
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          child: auth.isLoading
+                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Text('Sign In'),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text('Demo: driver@3pl.com / password123',
+                            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

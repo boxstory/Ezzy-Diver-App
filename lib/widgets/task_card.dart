@@ -1,0 +1,163 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../models/order.dart';
+import '../state/orders_provider.dart';
+import '../theme.dart';
+import 'status_badge.dart';
+import 'dialogs.dart';
+
+class TaskCard extends StatelessWidget {
+  const TaskCard({super.key, required this.order});
+  final Order order;
+
+  Future<void> _openMap(String address) async {
+    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}');
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _call(BuildContext context, Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.read<OrdersProvider>();
+    final muted = Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black54);
+    final pickup = '${order.pickupAddress}, ${order.pickupCity}';
+    final dropoff = '${order.address}, ${order.city}';
+    final n = order.itemCount;
+
+    return Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(order.id, style: TextStyle(color: Colors.yellow.shade800, fontWeight: FontWeight.w600)),
+            StatusBadge(status: order.status),
+          ]),
+          const Divider(height: 24),
+          const _Label('FROM'),
+          _Row(Icons.place, pickup, onTap: () => _openMap(pickup)),
+          _Row(Icons.schedule, 'Pickup: ${order.pickupWindow}', style: muted),
+          const SizedBox(height: 12),
+          const _Label('TO'),
+          _Row(Icons.person, order.recipientName,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          _Row(Icons.place, dropoff, onTap: () => _openMap(dropoff)),
+          _Row(Icons.schedule, 'Delivery: ${order.deliveryWindow}', style: muted),
+          _Row(Icons.inventory_2, '$n item${n == 1 ? '' : 's'}', style: muted),
+          if (order.failureReason != null) ...[
+            const Divider(height: 24),
+            const Text('Failure Reason:', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600, fontSize: 12)),
+            Text(order.failureReason!),
+          ],
+          if (order.proofOfDelivery != null) ...[
+            const Divider(height: 24),
+            const Text('Proof of Delivery:', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600, fontSize: 12)),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox(height: 180, child: _proofImage(order.proofOfDelivery!)),
+            ),
+          ],
+          // Postponed orders can be resumed, too (the web version left them stuck).
+          if (order.status == OrderStatus.pending || order.status == OrderStatus.inProgress || order.status == OrderStatus.postponed) ...[
+            const Divider(height: 24),
+            Row(children: [
+              if (order.status != OrderStatus.inProgress)
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.play_circle),
+                    label: const Text('Start Delivery'),
+                    onPressed: () => _call(context, () => p.start(order.id)),
+                  ),
+                ),
+              if (order.status == OrderStatus.inProgress) ...[
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.green.shade600, foregroundColor: Colors.white),
+                    icon: const Icon(Icons.check_circle),
+                    label: const Text('Delivered'),
+                    onPressed: () async {
+                      final path = await showProofDialog(context, order);
+                      if (path != null && context.mounted) _call(context, () => p.deliver(order.id, path));
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600, foregroundColor: Colors.white),
+                    icon: const Icon(Icons.cancel),
+                    label: const Text('Failed'),
+                    onPressed: () async {
+                      final reason = await showFailureDialog(context, order);
+                      if (reason != null && context.mounted) _call(context, () => p.fail(order.id, reason));
+                    },
+                  ),
+                ),
+              ],
+              if (order.status != OrderStatus.postponed) ...[
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Postpone Delivery',
+                  icon: const Icon(Icons.calendar_month),
+                  onPressed: () async {
+                    final r = await showPostponeDialog(context, order);
+                    if (r != null && context.mounted) _call(context, () => p.postpone(order.id, r.date, r.time));
+                  },
+                ),
+              ],
+            ]),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _proofImage(String src) => src.startsWith('http')
+      ? Image.network(src, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image))
+      : Image.file(File(src), fit: BoxFit.cover);
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(text, style: const TextStyle(fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w600, color: Colors.black45)),
+      );
+}
+
+class _Row extends StatelessWidget {
+  const _Row(this.icon, this.text, {this.style, this.onTap});
+  final IconData icon;
+  final String text;
+  final TextStyle? style;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final t = Text(text, style: onTap != null
+        ? const TextStyle(decoration: TextDecoration.underline, decorationColor: ezzyYellowDark)
+        : style);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 18, color: Colors.black38),
+        const SizedBox(width: 10),
+        Expanded(child: onTap != null ? InkWell(onTap: onTap, child: t) : t),
+      ]),
+    );
+  }
+}
