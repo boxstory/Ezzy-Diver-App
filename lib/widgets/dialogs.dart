@@ -3,9 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/order.dart';
 
-/// Returns the local file path of the proof photo, or null if cancelled.
-Future<String?> showProofDialog(BuildContext context, Order order) {
-  return showDialog<String>(context: context, builder: (_) => _ProofDialog(order: order));
+class ProofResult {
+  final String photoPath;
+  final String? receivedBy;
+  final String? otp;
+  const ProofResult(this.photoPath, {this.receivedBy, this.otp});
+}
+
+/// Photo (required), plus who received it and the customer's delivery code
+/// (both optional, gap B12). Returns null if cancelled.
+Future<ProofResult?> showProofDialog(BuildContext context, Order order) {
+  return showDialog<ProofResult>(context: context, builder: (_) => _ProofDialog(order: order));
 }
 
 class _ProofDialog extends StatefulWidget {
@@ -17,6 +25,15 @@ class _ProofDialog extends StatefulWidget {
 
 class _ProofDialogState extends State<_ProofDialog> {
   XFile? _photo;
+  final _receivedBy = TextEditingController();
+  final _otp = TextEditingController();
+
+  @override
+  void dispose() {
+    _receivedBy.dispose();
+    _otp.dispose();
+    super.dispose();
+  }
 
   Future<void> _pick(ImageSource src) async {
     final f = await ImagePicker().pickImage(source: src, imageQuality: 70, maxWidth: 1600);
@@ -26,7 +43,7 @@ class _ProofDialogState extends State<_ProofDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text('Proof of Delivery for ${widget.order.id}'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text('Take a photo as proof of delivery.'),
           const SizedBox(height: 12),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -39,12 +56,32 @@ class _ProofDialogState extends State<_ProofDialog> {
             ClipRRect(borderRadius: BorderRadius.circular(8),
                 child: Image.file(File(_photo!.path), height: 160, fit: BoxFit.cover)),
           ],
-        ]),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _receivedBy,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Received by (optional)', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _otp,
+            keyboardType: TextInputType.number,
+            maxLength: 8,
+            decoration: const InputDecoration(labelText: 'Delivery code from customer (optional)', border: OutlineInputBorder()),
+          ),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.green.shade600, foregroundColor: Colors.white),
-            onPressed: _photo == null ? null : () => Navigator.pop(context, _photo!.path),
+            onPressed: _photo == null
+                ? null
+                : () => Navigator.pop(
+                      context,
+                      ProofResult(_photo!.path,
+                          receivedBy: _receivedBy.text.trim().isEmpty ? null : _receivedBy.text.trim(),
+                          otp: _otp.text.trim().isEmpty ? null : _otp.text.trim()),
+                    ),
             child: const Text('Save'),
           ),
         ],
@@ -89,14 +126,9 @@ class _FailureDialogState extends State<_FailureDialog> {
       );
 }
 
-class PostponeResult {
-  final DateTime date;
-  final String time;
-  PostponeResult(this.date, this.time);
-}
-
-/// Native date + time pickers. Returns null if cancelled.
-Future<PostponeResult?> showPostponeDialog(BuildContext context, Order order) async {
+/// Native date + time pickers. Returns the chosen local date and time,
+/// or null if cancelled (gap 8: a real DateTime, not a display string).
+Future<DateTime?> showPostponeDialog(BuildContext context, Order order) async {
   final now = DateTime.now();
   final date = await showDatePicker(
     context: context,
@@ -107,6 +139,13 @@ Future<PostponeResult?> showPostponeDialog(BuildContext context, Order order) as
   );
   if (date == null || !context.mounted) return null;
   final time = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 10, minute: 0));
-  if (time == null || !context.mounted) return null;
-  return PostponeResult(date, time.format(context));
+  if (time == null) return null;
+  final when = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  if (when.isBefore(now)) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please pick a time in the future.')));
+    }
+    return null;
+  }
+  return when;
 }

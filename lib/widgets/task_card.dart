@@ -12,17 +12,30 @@ class TaskCard extends StatelessWidget {
   const TaskCard({super.key, required this.order});
   final Order order;
 
-  Future<void> _openMap(String address) async {
-    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}');
+  /// Uses exact coordinates when the backend sends them, otherwise the address.
+  Future<void> _openMap(String address, GeoPoint? at) async {
+    final q = at != null ? '${at.lat},${at.lng}' : Uri.encodeComponent(address);
+    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$q');
     await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  /// Turn-by-turn directions in Google Maps (gap B5).
+  Future<void> _navigate(String address, GeoPoint? at) async {
+    final dest = at != null ? '${at.lat},${at.lng}' : Uri.encodeComponent(address);
+    final uri = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$dest&travelmode=driving');
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _callRecipient(String phone) async {
+    await launchUrl(Uri(scheme: 'tel', path: phone));
   }
 
   Future<void> _call(BuildContext context, Future<void> Function() action) async {
     try {
       await action();
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Update failed. Please try again.')));
       }
     }
   }
@@ -43,19 +56,39 @@ class TaskCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(order.id, style: TextStyle(color: Colors.yellow.shade800, fontWeight: FontWeight.w600)),
-            StatusBadge(status: order.status),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              if (order.pendingSync)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Tooltip(message: 'Waiting to sync', child: Icon(Icons.cloud_upload, size: 18, color: Colors.orange)),
+                ),
+              StatusBadge(status: order.status),
+            ]),
           ]),
           const Divider(height: 24),
           const _Label('FROM'),
-          _Row(Icons.place, pickup, onTap: () => _openMap(pickup)),
-          _Row(Icons.schedule, 'Pickup: ${order.pickupWindow}', style: muted),
+          _Row(Icons.place, pickup, onTap: () => _openMap(pickup, order.pickupLocation)),
+          _Row(Icons.schedule, 'Pickup: ${order.pickupWindow.display()}', style: muted),
           const SizedBox(height: 12),
           const _Label('TO'),
           _Row(Icons.person, order.recipientName,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          _Row(Icons.place, dropoff, onTap: () => _openMap(dropoff)),
-          _Row(Icons.schedule, 'Delivery: ${order.deliveryWindow}', style: muted),
+          if (order.recipientPhone != null && order.recipientPhone!.isNotEmpty)
+            _Row(Icons.phone, order.recipientPhone!, onTap: () => _callRecipient(order.recipientPhone!)),
+          _Row(Icons.place, dropoff, onTap: () => _openMap(dropoff, order.location)),
+          _Row(Icons.schedule, 'Delivery: ${order.deliveryWindow.display()}', style: muted),
           _Row(Icons.inventory_2, '$n item${n == 1 ? '' : 's'}', style: muted),
+          if (order.status.isActive)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.navigation),
+                label: Text(order.status == OrderStatus.inProgress ? 'Navigate to customer' : 'Navigate to pickup'),
+                onPressed: () => order.status == OrderStatus.inProgress
+                    ? _navigate(dropoff, order.location)
+                    : _navigate(pickup, order.pickupLocation),
+              ),
+            ),
           if (order.failureReason != null) ...[
             const Divider(height: 24),
             const Text('Failure Reason:', style: TextStyle(color: Colors.red, fontWeight: FontWeight.w600, fontSize: 12)),
@@ -89,8 +122,10 @@ class TaskCard extends StatelessWidget {
                     icon: const Icon(Icons.check_circle),
                     label: const Text('Delivered'),
                     onPressed: () async {
-                      final path = await showProofDialog(context, order);
-                      if (path != null && context.mounted) _call(context, () => p.deliver(order.id, path));
+                      final r = await showProofDialog(context, order);
+                      if (r != null && context.mounted) {
+                        _call(context, () => p.deliver(order.id, File(r.photoPath), receivedBy: r.receivedBy, otp: r.otp));
+                      }
                     },
                   ),
                 ),
@@ -114,7 +149,7 @@ class TaskCard extends StatelessWidget {
                   icon: const Icon(Icons.calendar_month),
                   onPressed: () async {
                     final r = await showPostponeDialog(context, order);
-                    if (r != null && context.mounted) _call(context, () => p.postpone(order.id, r.date, r.time));
+                    if (r != null && context.mounted) _call(context, () => p.postpone(order.id, r));
                   },
                 ),
               ],

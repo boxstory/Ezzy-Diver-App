@@ -1,0 +1,64 @@
+# Backend API the app expects
+
+The base URL is set with `--dart-define=API_BASE_URL=https://api.example.com`. All bodies are JSON unless noted, all times are UTC ISO-8601, and all calls except `/auth/login` and `/auth/refresh` need `Authorization: Bearer <accessToken>`.
+
+Errors: use the right HTTP status (400/422 validation, 401 bad or expired token, 403 not your order, 404, 409 conflict, 5xx) and the body `{"message": "human readable"}`.
+
+## Auth
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| POST | `/auth/login` | `{email, password}` | `AuthSession` |
+| POST | `/auth/refresh` | `{refreshToken}` | `AuthSession` (with a new refresh token) |
+| POST | `/auth/logout` | `{refreshToken}` | 204 |
+
+`AuthSession`:
+```json
+{ "user": {"id":"u1","name":"Alex Ray","email":"driver@3pl.com","role":"driver","phone":"+1555..."},
+  "accessToken":"...", "refreshToken":"...", "expiresAt":"2026-12-20T10:00:00Z" }
+```
+
+## Orders
+| Method | Path | Body | Returns |
+|---|---|---|---|
+| GET | `/driver/orders?from=&to=&cursor=&limit=` | none | `{orders: [Order], nextCursor: string or null}` |
+| POST | `/orders/{id}/status` | `{status: "in_progress"}` | `Order` |
+| POST | `/orders/{id}/proof` | multipart, field `photo` (JPEG) | `Order` (status delivered, `proofUrl` set) |
+| POST | `/orders/{id}/fail` | `{reason}` | `Order` |
+| POST | `/orders/{id}/postpone` | `{scheduledAt}` | `Order` |
+| GET | `/driver/reports/daily?date=YYYY-MM-DD` | none | `{report: string}` |
+| POST | `/driver/location` | `{lat, lng, accuracy, at}` | 204. Sent at most once a minute while on duty |
+| POST | `/driver/devices` | `{token, platform}` | 204. FCM push token |
+| POST | `/app/errors` | `{message, stack, platform, at}` | 204. Auth is optional; rate-limit this endpoint |
+
+The `/orders/{id}/proof` multipart request may also carry the optional text fields `receivedBy` and `otp`. If an order needs an OTP, check it on the server and return 422 when it's wrong.
+
+**Push:** when an order is assigned, changed or cancelled, send an FCM data message (for example `{"type":"orders_changed"}`) to the driver's registered tokens. The app then refreshes its list.
+
+`Order`:
+```json
+{ "id":"ORD-001",
+  "recipient": {"name":"John Doe","phone":"+15550000001"},
+  "dropoff": {"address":"123 Maple Street","city":"Springfield","zip":"12345",
+              "location":{"lat":39.78,"lng":-89.65},
+              "window":{"start":"2026-12-19T10:00:00Z","end":"2026-12-19T12:00:00Z","label":null}},
+  "pickup":  {"address":"100 Main St","city":"Springfield","zip":"12345","location":null,
+              "window":{"start":"2026-12-19T08:00:00Z","end":"2026-12-19T09:00:00Z"}},
+  "status":"pending",
+  "items":[{"name":"Large Box","quantity":1}],
+  "completedAt":null, "failureReason":null, "proofUrl":null,
+  "updatedAt":"2026-12-19T07:00:00Z" }
+```
+`status` is one of: `pending`, `in_progress`, `delivered`, `failed`, `postponed`.
+
+## Server rules (must have)
+The app can be bypassed, so the server must enforce these itself (gap A16):
+1. **Ownership:** a driver can only read or change orders assigned to them. Take the driver ID from the token, never from the request. Return 403 otherwise.
+2. **Allowed status changes only:** pending → in_progress → delivered or failed; pending, in_progress or postponed → postponed; postponed → in_progress. Anything else returns 409. Delivered and failed are final for drivers.
+3. **Delivered only through `/proof`** with a real image (check type and size, for example at most 10 MB). `/status` must not accept `delivered` or `failed`.
+4. **Failure needs a reason:** non-empty, at most 1,000 characters.
+5. **Postpone:** `scheduledAt` in the future and within, say, 60 days.
+6. **Retries are safe:** the app may resend a change after a timeout. Sending the same final state twice must succeed or return the current order, never create duplicates.
+7. **Tokens:** short-lived access tokens (for example 15 minutes) and refresh tokens that rotate and are revoked on logout. Store password hashes with bcrypt or argon2, and rate-limit `/auth/login`.
+8. **Database access only on the server,** using parameterised queries or an ORM, never string-built SQL. Keep database credentials and AI keys in server environment variables, never in the app.
+9. **HTTPS only.**
+10. **Uploads:** store photos in object storage and return a URL (signed, or behind auth). Remove EXIF location data if privacy requires it.

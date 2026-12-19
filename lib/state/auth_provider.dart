@@ -1,24 +1,28 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order.dart';
+import '../services/api_exception.dart';
 import '../services/api_service.dart';
+import '../services/session_store.dart';
 
 class AuthProvider extends ChangeNotifier {
-  AuthProvider(this._api);
+  AuthProvider(this._api, this._session);
   final ApiService _api;
+  final SessionStore _session;
 
   User? user;
   bool isLoading = false;
   bool isRestoring = true;
   String? error;
 
-  /// Keeps the driver signed in across app restarts (demo: stores email only).
+  /// Signs the driver back in from the saved tokens (gap 3).
+  /// An expired access token is fine: the API layer refreshes it on first use,
+  /// and signs the driver out if that fails.
   Future<void> restoreSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    final email = prefs.getString('user_email');
-    if (email != null) {
-      user = User(id: prefs.getString('user_id') ?? '', name: prefs.getString('user_name') ?? '',
-          email: email, role: 'driver');
+    final s = await _session.load();
+    if (s != null && !(s.isExpired && s.refreshToken == null)) {
+      user = s.user;
+    } else if (s != null) {
+      await _session.clear();
     }
     isRestoring = false;
     notifyListeners();
@@ -29,13 +33,13 @@ class AuthProvider extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      user = await _api.login(email, password);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('user_id', user!.id);
-      await prefs.setString('user_name', user!.name);
-      await prefs.setString('user_email', user!.email);
-    } catch (e) {
-      error = e.toString().replaceFirst('Exception: ', '');
+      final s = await _api.login(email, password);
+      await _session.save(s);
+      user = s.user;
+    } on ApiException catch (e) {
+      error = e.kind == ApiErrorKind.unauthorized ? 'Invalid email or password' : e.userMessage;
+    } catch (_) {
+      error = 'Something went wrong. Please try again.';
     } finally {
       isLoading = false;
       notifyListeners();
@@ -43,9 +47,17 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await _api.logout();
+    await _session.clear();
     user = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    notifyListeners();
+  }
+
+  /// Called by the API layer when the server rejects the session.
+  void handleExpiredSession() {
+    if (user == null) return;
+    user = null;
+    error = 'Your session has expired. Please sign in again.';
     notifyListeners();
   }
 }

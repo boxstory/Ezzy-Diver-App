@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'config.dart';
 import 'services/api_service.dart';
+import 'services/mock_api_service.dart';
+import 'services/rest_api_service.dart';
+import 'services/session_store.dart';
+import 'services/offline_queue.dart';
+import 'services/error_reporter.dart';
+import 'services/location_service.dart';
+import 'services/push_service.dart';
+import 'state/duty_provider.dart';
 import 'state/auth_provider.dart';
 import 'state/orders_provider.dart';
 import 'screens/login_screen.dart';
@@ -10,13 +19,22 @@ import 'theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final api = MockApiService(); // swap for a real implementation later
+  final session = SessionStore();
+  final ApiService api = AppConfig.useMock
+      ? MockApiService()
+      : RestApiService(baseUrl: AppConfig.apiBaseUrl, session: session);
+  final auth = AuthProvider(api, session);
+  api.onUnauthorized = auth.handleExpiredSession;
+  ErrorReporter.install(api);
+
   runApp(
     MultiProvider(
       providers: [
         Provider<ApiService>.value(value: api),
-        ChangeNotifierProvider(create: (_) => AuthProvider(api)..restoreSession()),
-        ChangeNotifierProvider(create: (_) => OrdersProvider(api)),
+        ChangeNotifierProvider.value(value: auth..restoreSession()),
+        ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())),
+        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+        Provider(create: (_) => PushService(api)),
       ],
       child: const EzzyApp(),
     ),

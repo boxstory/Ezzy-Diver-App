@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/order.dart';
+import '../services/api_service.dart';
 import '../services/report_service.dart';
 
 class ReportScreen extends StatefulWidget {
@@ -15,7 +17,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Future<void> _generate() async {
     setState(() { _loading = true; _report = ''; });
-    final r = await ReportService().generate(widget.orders);
+    final r = await ReportService(context.read<ApiService>()).generate(widget.orders);
     if (mounted) setState(() { _report = r; _loading = false; });
   }
 

@@ -1,0 +1,216 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+import '../models/order.dart';
+import 'api_exception.dart';
+import 'api_service.dart';
+import 'session_store.dart';
+
+/// Talks to the REST backend described in docs/API.md (gap 1).
+class RestApiService implements ApiService {
+  RestApiService({required String baseUrl, required SessionStore session, http.Client? client})
+      : _base = Uri.parse(baseUrl.endsWith('/') ? baseUrl : '$baseUrl/'),
+        _session = session,
+        _client = client ?? http.Client();
+
+  final Uri _base;
+  final SessionStore _session;
+  final http.Client _client;
+  Future<bool>? _refreshing;
+
+  @override
+  void Function()? onUnauthorized;
+
+  // ---------- auth ----------
+
+  @override
+  Future<AuthSession> login(String email, String password) async {
+    final j = await _send('POST', 'auth/login',
+        body: {'email': email.trim(), 'password': password}, auth: false);
+    final s = AuthSession.fromJson(j as Map<String, dynamic>);
+    await _session.save(s);
+    return s;
+  }
+
+  @override
+  Future<void> logout() async {
+    try {
+      await _send('POST', 'auth/logout', body: {'refreshToken': (await _session.load())?.refreshToken});
+    } catch (_) {
+      // Offline or already expired: still sign out locally.
+    } finally {
+      await _session.clear();
+    }
+  }
+
+  /// Swaps the refresh token for a new access token. Only one refresh runs at a time.
+  Future<bool> _refresh() {
+    return _refreshing ??= () async {
+      try {
+        final current = await _session.load();
+        if (current?.refreshToken == null) return false;
+        final j = await _send('POST', 'auth/refresh',
+            body: {'refreshToken': current!.refreshToken}, auth: false, retryOn401: false);
+        await _session.save(AuthSession.fromJson(j as Map<String, dynamic>));
+        return true;
+      } catch (_) {
+        return false;
+      } finally {
+        _refreshing = null;
+      }
+    }();
+  }
+
+  // ---------- orders ----------
+
+  @override
+  Future<OrdersPage> getOrders({DateTime? from, DateTime? to, String? cursor, int limit = 50}) async {
+    final j = await _send('GET', 'driver/orders', query: {
+      if (from != null) 'from': from.toUtc().toIso8601String(),
+      if (to != null) 'to': to.toUtc().toIso8601String(),
+      if (cursor != null) 'cursor': cursor,
+      'limit': '$limit',
+    }) as Map<String, dynamic>;
+    final list = (j['orders'] as List).map((e) => Order.fromJson((e as Map).cast<String, dynamic>())).toList();
+    return OrdersPage(list, nextCursor: j['nextCursor'] as String?);
+  }
+
+  @override
+  Future<Order> updateOrderStatus(String orderId, OrderStatus status) async =>
+      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/status', body: {'status': status.wire}));
+
+  @override
+  Future<Order> addFailureReason(String orderId, String reason) async =>
+      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/fail', body: {'reason': reason}));
+
+  @override
+  Future<Order> postponeOrder(String orderId, DateTime when) async =>
+      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/postpone',
+          body: {'scheduledAt': when.toUtc().toIso8601String()}));
+
+  @override
+  Future<Order> addProofOfDelivery(String orderId, File photo, {String? receivedBy, String? otp}) async {
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('orders/${Uri.encodeComponent(orderId)}/proof'));
+      req.files.add(await http.MultipartFile.fromPath('photo', photo.path));
+      if (receivedBy != null && receivedBy.isNotEmpty) req.fields['receivedBy'] = receivedBy;
+      if (otp != null && otp.isNotEmpty) req.fields['otp'] = otp;
+      return req;
+    }
+    return _order(await _sendRaw(build, timeout: AppConfig.uploadTimeout));
+  }
+
+  @override
+  Future<String> dailyReport(DateTime day) async {
+    final d = '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    final j = await _send('GET', 'driver/reports/daily', query: {'date': d}) as Map<String, dynamic>;
+    return (j['report'] ?? '') as String;
+  }
+
+  @override
+  Future<void> sendLocation(LocationPing ping) async {
+    await _send('POST', 'driver/location', body: ping.toJson());
+  }
+
+  @override
+  Future<void> registerDevice(String pushToken, String platform) async {
+    await _send('POST', 'driver/devices', body: {'token': pushToken, 'platform': platform});
+  }
+
+  @override
+  Future<void> reportError(String message, String? stack) async {
+    try {
+      final s = await _session.load();
+      await _send('POST', 'app/errors',
+          auth: s != null,
+          retryOn401: false,
+          body: {
+            'message': message.length > 2000 ? message.substring(0, 2000) : message,
+            'stack': (stack != null && stack.length > 8000) ? stack.substring(0, 8000) : stack,
+            'platform': Platform.operatingSystem,
+            'at': DateTime.now().toUtc().toIso8601String(),
+          });
+    } catch (_) {
+      // Never let error reporting cause another error.
+    }
+  }
+
+  // ---------- plumbing ----------
+
+  Order _order(Object? j) => Order.fromJson((j as Map).cast<String, dynamic>());
+
+  Uri _url(String path, [Map<String, String>? query]) =>
+      _base.resolve(path).replace(queryParameters: (query == null || query.isEmpty) ? null : query);
+
+  Future<Object?> _send(String method, String path,
+      {Map<String, Object?>? body, Map<String, String>? query, bool auth = true, bool retryOn401 = true}) {
+    Future<http.BaseRequest> build() async {
+      final r = http.Request(method, _url(path, query));
+      if (body != null) {
+        r.headers['Content-Type'] = 'application/json';
+        r.body = jsonEncode(body);
+      }
+      return r;
+    }
+    return _sendRaw(build, auth: auth, retryOn401: retryOn401);
+  }
+
+  Future<Object?> _sendRaw(Future<http.BaseRequest> Function() build,
+      {bool auth = true, bool retryOn401 = true, Duration timeout = AppConfig.requestTimeout}) async {
+    final req = await build();
+    req.headers['Accept'] = 'application/json';
+    if (auth) {
+      final s = await _session.load();
+      if (s != null) req.headers['Authorization'] = 'Bearer ${s.accessToken}';
+    }
+
+    http.Response res;
+    try {
+      res = await http.Response.fromStream(await _client.send(req).timeout(timeout));
+    } on TimeoutException {
+      throw const ApiException(ApiErrorKind.timeout, 'Request timed out');
+    } on SocketException catch (e) {
+      throw ApiException(ApiErrorKind.network, e.message);
+    } on http.ClientException catch (e) {
+      throw ApiException(ApiErrorKind.network, e.message);
+    }
+
+    if (res.statusCode == 401 && auth && retryOn401) {
+      if (await _refresh()) {
+        return _sendRaw(build, auth: auth, retryOn401: false, timeout: timeout);
+      }
+      await _session.clear();
+      onUnauthorized?.call();
+    }
+    return _decode(res);
+  }
+
+  Object? _decode(http.Response res) {
+    Object? json;
+    if (res.body.isNotEmpty) {
+      try {
+        json = jsonDecode(res.body);
+      } catch (_) {
+        json = null;
+      }
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return json;
+
+    final msg = (json is Map && json['message'] is String) ? json['message'] as String : 'HTTP ${res.statusCode}';
+    final kind = switch (res.statusCode) {
+      400 || 422 => ApiErrorKind.validation,
+      401 => ApiErrorKind.unauthorized,
+      403 => ApiErrorKind.forbidden,
+      404 => ApiErrorKind.notFound,
+      408 => ApiErrorKind.timeout,
+      409 => ApiErrorKind.conflict,
+      >= 500 => ApiErrorKind.server,
+      _ => ApiErrorKind.unknown,
+    };
+    throw ApiException(kind, msg, statusCode: res.statusCode);
+  }
+}
