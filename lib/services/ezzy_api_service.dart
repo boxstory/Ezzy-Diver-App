@@ -1,0 +1,252 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+import '../models/order.dart';
+import '../models/task_mapper.dart';
+import 'api_exception.dart';
+import 'api_service.dart';
+import 'session_store.dart';
+
+/// Talks to the Django ezzydelivery backend's `/api/v1/driver/...` API, which
+/// uses DRF TokenAuthentication and a `DeliveryTask` domain. This adapter maps
+/// the app's [ApiService] contract onto those real endpoints (see the Phase 1
+/// spec). DRF tokens do not expire or refresh, so a 401 forces re-login.
+class EzzyApiService implements ApiService {
+  EzzyApiService({required String baseUrl, required SessionStore session, http.Client? client})
+      : _base = Uri.parse(baseUrl.endsWith('/') ? baseUrl : '$baseUrl/'),
+        _session = session,
+        _client = client ?? http.Client();
+
+  final Uri _base;
+  final SessionStore _session;
+  final http.Client _client;
+
+  @override
+  void Function()? onUnauthorized;
+
+  // ---------- auth ----------
+
+  @override
+  Future<AuthSession> login(String email, String password) async {
+    final j = await _send('POST', 'driver/login/',
+        body: {'username': email.trim(), 'password': password}, auth: false) as Map<String, dynamic>;
+    final driver = (j['driver'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final profile = (driver['profile'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final name = [profile['first_name'], profile['last_name']]
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .join(' ');
+    final session = AuthSession(
+      user: User(
+        id: (driver['driver_id'] ?? '').toString(),
+        name: name.isNotEmpty ? name : (driver['driver_code']?.toString() ?? 'Driver'),
+        email: (profile['email'] ?? '') as String,
+        role: 'driver',
+        phone: (driver['driver_phone'] ?? profile['phone']) as String?,
+      ),
+      accessToken: j['token'] as String,
+      refreshToken: null,
+      expiresAt: null,
+    );
+    await _session.save(session);
+    return session;
+  }
+
+  @override
+  Future<void> logout() async {
+    try {
+      await _send('POST', 'driver/logout/', body: const {});
+    } catch (_) {
+      // Offline or already expired: still sign out locally.
+    } finally {
+      await _session.clear();
+    }
+  }
+
+  // ---------- tasks (the app calls them orders) ----------
+
+  @override
+  Future<OrdersPage> getOrders({DateTime? from, DateTime? to, String? cursor, int limit = 50}) async {
+    final j = await _send('GET', 'driver/tasks/');
+    final list = (j as List).map((e) => taskToOrder((e as Map).cast<String, dynamic>())).toList();
+    return OrdersPage(list, nextCursor: null);
+  }
+
+  @override
+  Future<Order> updateOrderStatus(String orderId, OrderStatus status) async {
+    // Only the "start" transition reaches here; map it to the backend's vocab.
+    final wire = status == OrderStatus.inProgress ? 'out_for_delivery' : status.wire;
+    final j = await _send('POST', 'driver/tasks/$orderId/status/', body: {'status': wire});
+    return _orderFrom(j, orderId);
+  }
+
+  @override
+  Future<Order> addFailureReason(String orderId, String reason) async {
+    final j = await _send('POST', 'driver/tasks/$orderId/complete/',
+        body: {'status': 'failed', 'notes': reason});
+    return _orderFrom(j, orderId);
+  }
+
+  @override
+  Future<Order> postponeOrder(String orderId, DateTime when) async {
+    throw const ApiException(ApiErrorKind.validation, "Postpone isn't supported by the server yet");
+  }
+
+  @override
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      int? codAmountCollected,
+      String? paymentMethod}) async {
+    final fields = <String, String>{
+      'status': 'delivered',
+      'cod_collected': codCollected ? 'true' : 'false',
+    };
+    final note = [receivedBy, otp == null || otp.isEmpty ? null : 'code:$otp']
+        .whereType<String>()
+        .where((s) => s.isNotEmpty)
+        .join(' ');
+    if (note.isNotEmpty) fields['notes'] = note;
+    if (codAmountCollected != null) fields['cod_amount_collected'] = '$codAmountCollected';
+    if (paymentMethod != null && paymentMethod.isNotEmpty) fields['payment_method'] = paymentMethod;
+    final j = await _sendMultipart('driver/tasks/$orderId/complete/',
+        fields: fields, filePath: photo.path, fileField: 'photo');
+    return _orderFrom(j, orderId);
+  }
+
+  @override
+  Future<String> dailyReport(DateTime day) async => "Daily report isn't available from this server yet.";
+
+  @override
+  Future<void> sendLocation(LocationPing ping) async {
+    await _send('POST', 'driver/location/',
+        body: {'latitude': ping.lat, 'longitude': ping.lng, 'accuracy': ping.accuracyMeters});
+  }
+
+  @override
+  Future<void> registerDevice(String pushToken, String platform) async {
+    await _send('POST', 'driver/device-token/', body: {'token': pushToken, 'platform': platform});
+  }
+
+  @override
+  Future<void> reportError(String message, String? stack) async {
+    // No backend endpoint for crash reports yet; never throw from here.
+  }
+
+  // ---------- plumbing ----------
+
+  /// Builds an [Order] from a mutating endpoint's response. Django returns the
+  /// updated task either bare or under a `task` key; if neither is present we
+  /// fetch the task detail so the returned Order is always accurate.
+  Future<Order> _orderFrom(Object? j, String id) async {
+    if (j is Map) {
+      final m = j.cast<String, dynamic>();
+      final task = m['task'];
+      if (task is Map) return taskToOrder(task.cast<String, dynamic>());
+      if (m['id'] != null && m['dl_task_status'] != null) return taskToOrder(m);
+    }
+    final detail = await _send('GET', 'driver/tasks/$id/');
+    return taskToOrder((detail as Map).cast<String, dynamic>());
+  }
+
+  Future<Map<String, String>> _authHeaders(bool auth) async {
+    final h = <String, String>{'Accept': 'application/json'};
+    if (auth) {
+      final s = await _session.load();
+      if (s != null) h['Authorization'] = 'Token ${s.accessToken}';
+    }
+    return h;
+  }
+
+  Future<Object?> _send(String method, String path, {Object? body, bool auth = true}) async {
+    final headers = await _authHeaders(auth);
+    final uri = _base.resolve(path);
+    http.Response res;
+    try {
+      if (method == 'GET') {
+        res = await _client.get(uri, headers: headers).timeout(AppConfig.requestTimeout);
+      } else {
+        headers['Content-Type'] = 'application/json';
+        res = await _client
+            .post(uri, headers: headers, body: body == null ? null : jsonEncode(body))
+            .timeout(AppConfig.requestTimeout);
+      }
+    } on TimeoutException {
+      throw const ApiException(ApiErrorKind.timeout, 'Request timed out');
+    } on SocketException catch (e) {
+      throw ApiException(ApiErrorKind.network, e.message);
+    } on http.ClientException catch (e) {
+      throw ApiException(ApiErrorKind.network, e.message);
+    }
+    return _decode(res, auth);
+  }
+
+  Future<Object?> _sendMultipart(String path,
+      {required Map<String, String> fields, required String filePath, required String fileField}) async {
+    final req = http.MultipartRequest('POST', _base.resolve(path));
+    req.headers.addAll(await _authHeaders(true));
+    req.fields.addAll(fields);
+    req.files.add(await http.MultipartFile.fromPath(fileField, filePath));
+    http.Response res;
+    try {
+      res = await http.Response.fromStream(await _client.send(req).timeout(AppConfig.uploadTimeout));
+    } on TimeoutException {
+      throw const ApiException(ApiErrorKind.timeout, 'Upload timed out');
+    } on SocketException catch (e) {
+      throw ApiException(ApiErrorKind.network, e.message);
+    } on http.ClientException catch (e) {
+      throw ApiException(ApiErrorKind.network, e.message);
+    }
+    return _decode(res, true);
+  }
+
+  Future<Object?> _decode(http.Response res, bool auth) async {
+    Object? json;
+    if (res.body.isNotEmpty) {
+      try {
+        json = jsonDecode(res.body);
+      } catch (_) {
+        json = null;
+      }
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300) return json;
+    if (res.statusCode == 401 && auth) {
+      await _session.clear();
+      onUnauthorized?.call();
+    }
+    final msg = _message(json) ?? 'HTTP ${res.statusCode}';
+    final kind = switch (res.statusCode) {
+      400 || 422 => ApiErrorKind.validation,
+      401 => ApiErrorKind.unauthorized,
+      403 => ApiErrorKind.forbidden,
+      404 => ApiErrorKind.notFound,
+      408 => ApiErrorKind.timeout,
+      409 => ApiErrorKind.conflict,
+      >= 500 => ApiErrorKind.server,
+      _ => ApiErrorKind.unknown,
+    };
+    throw ApiException(kind, msg, statusCode: res.statusCode);
+  }
+
+  /// Pulls a human message out of a DRF error body: `message`/`error`/`detail`,
+  /// or the first field error in a `{field: [msg]}` validation body.
+  String? _message(Object? json) {
+    if (json is Map) {
+      for (final k in ['message', 'error', 'detail']) {
+        final v = json[k];
+        if (v is String && v.isNotEmpty) return v;
+      }
+      for (final v in json.values) {
+        if (v is List && v.isNotEmpty && v.first is String) return v.first as String;
+        if (v is String && v.isNotEmpty) return v;
+      }
+    }
+    return null;
+  }
+}
