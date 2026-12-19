@@ -28,7 +28,11 @@ class PendingAction {
   Future<Order> run(ApiService api) => switch (type) {
         'start' => api.updateOrderStatus(orderId, OrderStatus.inProgress),
         'deliver' => api.addProofOfDelivery(orderId, File(data['path'] as String),
-            receivedBy: data['receivedBy'] as String?, otp: data['otp'] as String?),
+            receivedBy: data['receivedBy'] as String?,
+            otp: data['otp'] as String?,
+            codCollected: data['codCollected'] as bool? ?? false,
+            codAmountCollected: data['codAmountCollected'] as int?,
+            paymentMethod: data['paymentMethod'] as String?),
         'fail' => api.addFailureReason(orderId, data['reason'] as String),
         'postpone' => api.postponeOrder(orderId, DateTime.parse(data['when'] as String)),
         _ => throw ApiException(ApiErrorKind.unknown, 'Unknown action $type'),

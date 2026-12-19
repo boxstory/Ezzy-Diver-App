@@ -21,7 +21,14 @@ abstract class ApiService {
 
   /// Uploads the photo, then marks the order delivered (gap 7).
   /// [receivedBy] and [otp] are optional handover checks (gap B12).
-  Future<Order> addProofOfDelivery(String orderId, File photo, {String? receivedBy, String? otp});
+  /// For COD orders the backend requires [codCollected] with [codAmountCollected]
+  /// and a [paymentMethod] (cash/pos/fawran).
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      int? codAmountCollected,
+      String? paymentMethod});
 
   Future<Order> addFailureReason(String orderId, String reason);
 

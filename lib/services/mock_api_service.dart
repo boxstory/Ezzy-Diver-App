@@ -63,11 +63,19 @@ class MockApiService implements ApiService {
   }
 
   @override
-  Future<Order> addProofOfDelivery(String orderId, File photo, {String? receivedBy, String? otp}) async {
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      int? codAmountCollected,
+      String? paymentMethod}) async {
     await _delay(500);
     final i = _index(orderId);
     _orders[i] = _orders[i].copyWith(
-        proofOfDelivery: photo.path, status: OrderStatus.delivered, completedAt: DateTime.now());
+        proofOfDelivery: photo.path,
+        status: OrderStatus.delivered,
+        completedAt: DateTime.now(),
+        paymentMethod: paymentMethod);
     return _orders[i];
   }
 
