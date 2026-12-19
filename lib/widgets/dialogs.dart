@@ -7,7 +7,20 @@ class ProofResult {
   final String photoPath;
   final String? receivedBy;
   final String? otp;
-  const ProofResult(this.photoPath, {this.receivedBy, this.otp});
+
+  /// COD handover (only meaningful when the order carries COD).
+  final bool codCollected;
+  final int? codAmountCollected;
+  final String? paymentMethod;
+
+  const ProofResult(
+    this.photoPath, {
+    this.receivedBy,
+    this.otp,
+    this.codCollected = false,
+    this.codAmountCollected,
+    this.paymentMethod,
+  });
 }
 
 /// Photo (required), plus who received it and the customer's delivery code
@@ -27,11 +40,20 @@ class _ProofDialogState extends State<_ProofDialog> {
   XFile? _photo;
   final _receivedBy = TextEditingController();
   final _otp = TextEditingController();
+  late final TextEditingController _amount =
+      TextEditingController(text: widget.order.codAmount?.toString() ?? '');
+  bool _codCollected = false;
+  String _method = 'cash';
+
+  bool get _isCod => (widget.order.codAmount ?? 0) > 0;
+  int? get _parsedAmount => int.tryParse(_amount.text.trim());
+  bool get _canSave => _photo != null && (!_isCod || (_codCollected && _parsedAmount != null));
 
   @override
   void dispose() {
     _receivedBy.dispose();
     _otp.dispose();
+    _amount.dispose();
     super.dispose();
   }
 
@@ -56,6 +78,46 @@ class _ProofDialogState extends State<_ProofDialog> {
             ClipRRect(borderRadius: BorderRadius.circular(8),
                 child: Image.file(File(_photo!.path), height: 160, fit: BoxFit.cover)),
           ],
+          if (_isCod) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.shade300),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Cash on delivery: ${widget.order.codAmount} QAR',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Cash collected from customer'),
+                  value: _codCollected,
+                  onChanged: (v) => setState(() => _codCollected = v),
+                ),
+                TextField(
+                  controller: _amount,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                      labelText: 'Amount collected (QAR)', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _method,
+                  decoration: const InputDecoration(labelText: 'Payment method', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                    DropdownMenuItem(value: 'pos', child: Text('Card / POS')),
+                    DropdownMenuItem(value: 'fawran', child: Text('Fawran')),
+                  ],
+                  onChanged: (v) => setState(() => _method = v ?? 'cash'),
+                ),
+              ]),
+            ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _receivedBy,
@@ -74,13 +136,16 @@ class _ProofDialogState extends State<_ProofDialog> {
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.green.shade600, foregroundColor: Colors.white),
-            onPressed: _photo == null
+            onPressed: !_canSave
                 ? null
                 : () => Navigator.pop(
                       context,
                       ProofResult(_photo!.path,
                           receivedBy: _receivedBy.text.trim().isEmpty ? null : _receivedBy.text.trim(),
-                          otp: _otp.text.trim().isEmpty ? null : _otp.text.trim()),
+                          otp: _otp.text.trim().isEmpty ? null : _otp.text.trim(),
+                          codCollected: _isCod && _codCollected,
+                          codAmountCollected: _isCod ? _parsedAmount : null,
+                          paymentMethod: _isCod ? _method : null),
                     ),
             child: const Text('Save'),
           ),
