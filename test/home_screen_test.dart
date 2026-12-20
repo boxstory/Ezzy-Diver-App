@@ -16,9 +16,8 @@ void main() {
     // Spinner while loading.
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    // Resolve the mock delays + rebuild.
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.pump();
+    // Resolve the mock delays (two chained GETs + transactions) deterministically.
+    await tester.pumpAndSettle();
 
     expect(find.text('COD In-Hand'), findsOneWidget);
     expect(find.text('Wallet Available'), findsOneWidget);
