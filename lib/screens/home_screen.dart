@@ -8,8 +8,8 @@ import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
 import 'earnings_screen.dart';
 
-/// Home tab: greeting, wallet hero, today's stats, this-week performance and a
-/// short recent-activity list. Mirrors the PWA home dashboard.
+/// Home tab: greeting, wallet hero, today's deliveries, this-week performance
+/// and a short recent-activity list. Mirrors the PWA home dashboard.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -58,35 +58,37 @@ class _HomeScreenState extends State<HomeScreen> {
       ]);
     }
     final s = p.stats ?? const DriverStats();
-    return ListView(
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
-      children: [
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
         Text('Hello${s.driverName.isNotEmpty ? ', ${s.driverName}' : ''} 👋',
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: EzzyColors.navy)),
         const SizedBox(height: 4),
         const Text("Here's your day at a glance.", style: TextStyle(color: EzzyColors.grey500)),
         const SizedBox(height: 16),
-        _wallet(context, s),
+        _wallet(s),
         const SizedBox(height: 16),
-        const SectionHeader("Today"),
-        Row(children: [
-          Expanded(child: FleetCard(child: FleetStatTile(
-            icon: Icons.inventory_2, tone: FleetTone.info, value: '${s.todayTotal}', label: 'Total'))),
-          const SizedBox(width: 12),
-          Expanded(child: FleetCard(child: FleetStatTile(
-            icon: Icons.check_circle, tone: FleetTone.success, value: '${s.todayCompleted}', label: 'Done'))),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: FleetCard(child: FleetStatTile(
-            icon: Icons.local_shipping, tone: FleetTone.warning, value: '${s.todayInProgress}', label: 'Active'))),
-          const SizedBox(width: 12),
-          Expanded(child: FleetCard(child: FleetStatTile(
-            icon: Icons.pending_actions, tone: FleetTone.neutral, value: '${s.todayPending}', label: 'Pending'))),
-        ]),
-        const SizedBox(height: 16),
-        const SectionHeader("This week"),
         FleetCard(
+          title: "Today's Deliveries",
+          icon: Icons.local_shipping,
+          child: Row(children: [
+            Expanded(child: FleetStatTile(
+                icon: Icons.inventory_2, tone: FleetTone.info, value: '${s.todayTotal}', label: 'Total')),
+            Expanded(child: FleetStatTile(
+                icon: Icons.check_circle, tone: FleetTone.success, value: '${s.todayCompleted}', label: 'Done')),
+            Expanded(child: FleetStatTile(
+                icon: Icons.directions_run, tone: FleetTone.warning, value: '${s.todayInProgress}', label: 'Active')),
+            Expanded(child: FleetStatTile(
+                icon: Icons.pending_actions, tone: FleetTone.neutral, value: '${s.todayPending}', label: 'Pending')),
+          ]),
+        ),
+        const SizedBox(height: 16),
+        FleetCard(
+          title: 'This Week',
+          icon: Icons.insights,
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             _mini('${s.totalDeliveries}', 'Deliveries'),
             _mini('${s.successRate.toStringAsFixed(0)}%', 'Success'),
@@ -95,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 16),
         FleetCard(
-          title: 'Recent activity',
+          title: 'Recent Activity',
           icon: Icons.history,
           action: TextButton(
             onPressed: () => Navigator.of(context).push(
@@ -113,12 +115,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Row(children: [
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(t.typeDisplay, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                            Text(t.typeDisplay,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                             Text(dateTimeShort(t.createdAt),
                                 style: const TextStyle(fontSize: 11, color: EzzyColors.grey400)),
                           ]),
                         ),
-                        Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)}',
+                        Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)} QR',
                             style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: t.amount.trim().startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
@@ -127,7 +130,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ]),
         ),
         const SizedBox(height: 24),
-      ],
+        ],
+      ),
     );
   }
 
@@ -137,27 +141,26 @@ class _HomeScreenState extends State<HomeScreen> {
         Text(label, style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
       ]);
 
-  Widget _wallet(BuildContext context, DriverStats s) => FleetWalletCard(
+  Widget _wallet(DriverStats s) => FleetWalletCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            const Text('COD in hand',
-                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
-            if (s.pendingCodCount > 0) FleetBadge('${s.pendingCodCount} to settle', tone: FleetTone.warning),
+          if (s.pendingCodCount > 0)
+            Align(
+              alignment: Alignment.centerRight,
+              child: FleetBadge('${s.pendingCodCount} to settle', tone: FleetTone.warning),
+            ),
+          Row(children: [
+            Expanded(child: _heroStat('COD In-Hand', '${amount2(s.codInHand)} QR')),
+            Expanded(child: _heroStat('Wallet Available', '${amount2(s.availableCredit)} QR')),
           ]),
-          const SizedBox(height: 6),
-          Text(qar(s.codInHand),
-              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 16),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            _heroStat('Available credit', amount2(s.availableCredit)),
-            _heroStat('Pending earnings', amount2(s.pendingEarnings)),
-          ]),
+          const SizedBox(height: 14),
+          _heroStat('Pending Earnings', '${amount2(s.pendingEarnings)} QR'),
         ]),
       );
 
-  Widget _heroStat(String label, String value) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+  Widget _heroStat(String label, String value) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        const SizedBox(height: 4),
+        Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
       ]);
 }

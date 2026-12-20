@@ -3,14 +3,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/state/home_provider.dart';
+import 'package:ezzy_delivery/state/notifications_provider.dart';
 import 'package:ezzy_delivery/screens/home_screen.dart';
 
 void main() {
   testWidgets('HomeScreen renders wallet, today stats and recent activity', (tester) async {
+    final api = MockApiService();
     await tester.pumpWidget(
-      ChangeNotifierProvider(
-        create: (_) => HomeProvider(MockApiService()),
-        child: const MaterialApp(home: Scaffold(body: HomeScreen())),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HomeProvider(api)),
+          ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
       ),
     );
     // Spinner while loading.
