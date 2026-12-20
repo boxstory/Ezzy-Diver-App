@@ -6,6 +6,11 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -144,9 +149,67 @@ class RestApiService implements ApiService {
     }
   }
 
+  // ---------- Phase 2 (generic REST shapes) ----------
+
+  @override
+  Future<DriverStats> getEarningsSummary({String period = 'month'}) async {
+    final dash = await _send('GET', 'driver/dashboard') as Map<String, dynamic>;
+    var stats = DriverStats.fromDashboard(dash);
+    final perf = await _send('GET', 'driver/performance-metrics', query: {'period': period});
+    if (perf is Map) stats = stats.withPerformance(perf.cast<String, dynamic>());
+    return stats;
+  }
+
+  @override
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
+    final j = await _send('GET', 'driver/transactions', query: {
+      if (type != null) 'type': type,
+      if (from != null) 'start_date': _ymd(from),
+      if (to != null) 'end_date': _ymd(to),
+    });
+    return _txnList(j);
+  }
+
+  @override
+  Future<List<Settlement>> getSettlements({String? status}) async {
+    final j = await _send('GET', 'driver/settlements', query: {if (status != null) 'status': status});
+    final raw = (j is Map && j['settlements'] is List) ? j['settlements'] as List : (j as List? ?? const []);
+    return raw.map((e) => Settlement.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false}) async {
+    final j = await _send('GET', 'driver/notifications', query: {if (unreadOnly) 'unread': '1'});
+    return NotificationsPage.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<int> markNotificationsRead({List<int>? ids}) async {
+    final j = await _send('POST', 'driver/notifications/mark-read', body: {if (ids != null) 'ids': ids});
+    return (j is Map && j['marked_read'] is int) ? j['marked_read'] as int : (ids?.length ?? 0);
+  }
+
+  @override
+  Future<DriverProfile> getProfile() async =>
+      DriverProfile.fromJson((await _send('GET', 'driver/profile') as Map).cast<String, dynamic>());
+
+  @override
+  Future<DriverProfile> setAvailability(String availability) async {
+    await _send('POST', 'driver/status', body: {'availability': availability});
+    return getProfile();
+  }
+
   // ---------- plumbing ----------
 
   Order _order(Object? j) => Order.fromJson((j as Map).cast<String, dynamic>());
+
+  List<Transaction> _txnList(Object? j) {
+    final raw = (j is Map && j['transactions'] is List) ? j['transactions'] as List : (j as List? ?? const []);
+    return raw.map((e) => Transaction.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Uri _url(String path, [Map<String, String>? query]) =>
       _base.resolve(path).replace(queryParameters: (query == null || query.isEmpty) ? null : query);

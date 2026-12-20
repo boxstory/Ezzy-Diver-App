@@ -1,5 +1,10 @@
 import 'dart:io';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 
@@ -103,6 +108,134 @@ class MockApiService implements ApiService {
   Future<String> dailyReport(DateTime day) async {
     await _delay(400);
     return localSummary(_orders.where((o) => o.status.isCompleted).toList());
+  }
+
+  // ---------- Phase 2 demo data ----------
+
+  String _availability = 'available';
+  final List<AppNotification> _notifs = _seedNotifs();
+
+  @override
+  Future<DriverStats> getEarningsSummary({String period = 'month'}) async {
+    await _delay(400);
+    return DriverStats.fromDashboard({
+      'driver': {'driver_name': 'Alex Ray'},
+      'wallet': {
+        'cod_in_hand': '320',
+        'available_credit': '680',
+        'pending_earnings': '145',
+        'wallet_usage_pct': 32.0,
+        'is_wallet_warning': false,
+        'is_wallet_blocked': false,
+      },
+      'today_stats': {'total': 6, 'completed': 4, 'in_progress': 1, 'pending': 1},
+      'pending_cod_count': 2,
+      'unread_notifications': _notifs.where((n) => !n.isRead).length,
+    }).withPerformance({
+      'period': period,
+      'total_deliveries': 42,
+      'completed_deliveries': 39,
+      'failed_deliveries': 3,
+      'success_rate': 92.9,
+      'customer_rating': 4.7,
+      'rating_count': 28,
+      'earnings_this_period': '1240',
+      'pending_settlement_amount': '145',
+      'total_lifetime_earnings': '18650',
+    });
+  }
+
+  @override
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
+    await _delay(400);
+    final now = DateTime.now();
+    return [
+      Transaction.fromJson({
+        'transaction_code': 'TXN-1001', 'transaction_type': 'earning',
+        'transaction_type_display': 'Delivery Earning', 'amount': '25',
+        'description': 'Delivery #ORD-007', 'payment_method': 'cash', 'task_number': 'T7',
+        'created_at': now.subtract(const Duration(hours: 2)).toIso8601String(),
+      }),
+      Transaction.fromJson({
+        'transaction_code': 'TXN-1000', 'transaction_type': 'bonus',
+        'transaction_type_display': 'Bonus', 'amount': '50', 'description': 'Weekend bonus',
+        'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
+      }),
+    ];
+  }
+
+  @override
+  Future<List<Settlement>> getSettlements({String? status}) async {
+    await _delay(400);
+    return [
+      Settlement.fromJson({
+        'settlement_code': 'STL-2026-12-01', 'status': 'paid', 'status_display': 'Paid',
+        'period_start': '2026-12-01', 'period_end': '2026-12-07', 'total_deliveries': 38,
+        'gross_earnings': '950', 'deductions': '20', 'bonuses': '100', 'net_amount': '1030',
+        'payment_method': 'bank', 'paid_at': '2026-12-09T09:00:00Z',
+      }),
+    ];
+  }
+
+  @override
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false}) async {
+    await _delay(300);
+    final items = unreadOnly ? _notifs.where((n) => !n.isRead).toList() : List.of(_notifs);
+    return NotificationsPage(items, unreadCount: _notifs.where((n) => !n.isRead).length);
+  }
+
+  @override
+  Future<int> markNotificationsRead({List<int>? ids}) async {
+    await _delay(200);
+    var n = 0;
+    for (var i = 0; i < _notifs.length; i++) {
+      final hit = ids == null || ids.contains(_notifs[i].id);
+      if (hit && !_notifs[i].isRead) {
+        _notifs[i] = _notifs[i].copyWith(isRead: true, readAt: DateTime.now());
+        n++;
+      }
+    }
+    return n;
+  }
+
+  @override
+  Future<DriverProfile> getProfile() async {
+    await _delay(300);
+    return DriverProfile.fromJson({
+      'driver_id': 1, 'driver_code': 'DRV1', 'driver_phone': '+97455500001',
+      'driver_rating': 4.7, 'driver_rating_count': 28, 'driver_status': 'active',
+      'driver_availability': _availability, 'created_at': '2026-01-10T08:00:00Z',
+      'profile': {'first_name': 'Alex', 'last_name': 'Ray', 'email': 'driver@3pl.com'},
+      'driver_vehicle': [{'id': 1}], 'driver_document': [{'id': 1}, {'id': 2}],
+    });
+  }
+
+  @override
+  Future<DriverProfile> setAvailability(String availability) async {
+    await _delay(200);
+    _availability = availability;
+    return getProfile();
+  }
+
+  static List<AppNotification> _seedNotifs() {
+    final now = DateTime.now();
+    return [
+      AppNotification.fromJson({
+        'id': 3, 'title': 'New task assigned', 'message': 'Order ORD-002 is ready for pickup',
+        'notification_type': 'delivery_assigned', 'related_task_id': 2, 'is_read': false,
+        'created_at': now.subtract(const Duration(minutes: 20)).toIso8601String(),
+      }),
+      AppNotification.fromJson({
+        'id': 2, 'title': 'COD reminder', 'message': 'You have 2 COD orders to settle',
+        'notification_type': 'cod_collected', 'is_read': false,
+        'created_at': now.subtract(const Duration(hours: 5)).toIso8601String(),
+      }),
+      AppNotification.fromJson({
+        'id': 1, 'title': 'Settlement paid', 'message': 'Your weekly settlement has been paid',
+        'notification_type': 'earnings_settled', 'is_read': true,
+        'created_at': now.subtract(const Duration(days: 2)).toIso8601String(),
+      }),
+    ];
   }
 
   static List<Order> _seed() {

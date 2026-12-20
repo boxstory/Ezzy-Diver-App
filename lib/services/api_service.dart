@@ -1,5 +1,10 @@
 import 'dart:io';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
 
 /// The contract between the app and any backend. See docs/API.md.
 ///
@@ -46,6 +51,31 @@ abstract class ApiService {
 
   /// Crash and error reports from the field (gap B13). Must never throw.
   Future<void> reportError(String message, String? stack);
+
+  // ---------- Phase 2: earnings / notifications / profile ----------
+
+  /// Earnings summary = dashboard (wallet + today) merged with
+  /// performance-metrics for [period] (week | month | all).
+  Future<DriverStats> getEarningsSummary({String period = 'month'});
+
+  /// Wallet transactions, newest first. Optional server filters.
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to});
+
+  /// Settlement periods, newest first. Optional [status] filter.
+  Future<List<Settlement>> getSettlements({String? status});
+
+  /// In-app notification feed + unread count.
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false});
+
+  /// Marks [ids] read, or all unread when [ids] is null. Returns the count marked.
+  Future<int> markNotificationsRead({List<int>? ids});
+
+  /// The signed-in driver's profile/identity.
+  Future<DriverProfile> getProfile();
+
+  /// Sets driver availability (offline/available/on_delivery/on_break/returning)
+  /// and returns the refreshed profile.
+  Future<DriverProfile> setAvailability(String availability);
 }
 
 class LocationPing {

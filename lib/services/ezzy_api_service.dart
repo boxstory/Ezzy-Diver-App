@@ -7,6 +7,11 @@ import 'package:http/http.dart' as http;
 import '../config.dart';
 import '../models/order.dart';
 import '../models/task_mapper.dart';
+import '../models/driver_profile.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -152,7 +157,75 @@ class EzzyApiService implements ApiService {
     // No backend endpoint for crash reports yet; never throw from here.
   }
 
+  // ---------- Phase 2: earnings / notifications / profile ----------
+
+  @override
+  Future<DriverStats> getEarningsSummary({String period = 'month'}) async {
+    // Dashboard (wallet + today + counts) merged with period performance.
+    final dash = await _send('GET', 'driver/dashboard/') as Map<String, dynamic>;
+    var stats = DriverStats.fromDashboard(dash);
+    final perf = await _send('GET', _q('driver/performance-metrics/', {'period': period}));
+    if (perf is Map) stats = stats.withPerformance(perf.cast<String, dynamic>());
+    return stats;
+  }
+
+  @override
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
+    final j = await _send('GET', _q('driver/transactions/', {
+      if (type != null) 'type': type,
+      if (from != null) 'start_date': _ymd(from),
+      if (to != null) 'end_date': _ymd(to),
+    }));
+    final list = (j is Map && j['transactions'] is List) ? j['transactions'] as List : const [];
+    return list.map((e) => Transaction.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<List<Settlement>> getSettlements({String? status}) async {
+    final j = await _send('GET', _q('driver/settlements/', {if (status != null) 'status': status}));
+    final list = (j is Map && j['settlements'] is List) ? j['settlements'] as List : const [];
+    return list.map((e) => Settlement.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false}) async {
+    final j = await _send('GET', _q('driver/notifications/', {if (unreadOnly) 'unread': '1'}));
+    return NotificationsPage.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<int> markNotificationsRead({List<int>? ids}) async {
+    final j = await _send('POST', 'driver/notifications/mark-read/',
+        body: {if (ids != null) 'ids': ids});
+    return (j is Map && j['marked_read'] is int) ? j['marked_read'] as int : (ids?.length ?? 0);
+  }
+
+  @override
+  Future<DriverProfile> getProfile() async {
+    final j = await _send('GET', 'driver/profile/') as Map<String, dynamic>;
+    return DriverProfile.fromJson(j);
+  }
+
+  @override
+  Future<DriverProfile> setAvailability(String availability) async {
+    // The status endpoint returns a thin body; re-read the full profile.
+    await _send('POST', 'driver/status/', body: {'availability': availability});
+    return getProfile();
+  }
+
   // ---------- plumbing ----------
+
+  /// Appends a query string to a path, encoding values. Empty → unchanged.
+  String _q(String path, Map<String, String> params) {
+    if (params.isEmpty) return path;
+    final qs = params.entries
+        .map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
+        .join('&');
+    return '$path?$qs';
+  }
+
+  String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   /// Builds an [Order] from a mutating endpoint's response. Django returns the
   /// updated task either bare or under a `task` key; if neither is present we
