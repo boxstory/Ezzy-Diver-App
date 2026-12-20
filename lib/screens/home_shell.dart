@@ -5,9 +5,10 @@ import '../state/orders_provider.dart';
 import '../state/duty_provider.dart';
 import '../state/notifications_provider.dart';
 import '../services/push_service.dart';
-import '../widgets/fleet/fleet_widgets.dart';
 import 'home_screen.dart';
 import 'tasks_screen.dart';
+import 'scan_screen.dart';
+import 'cod_screen.dart';
 import 'profile_screen.dart';
 
 /// The app's root once signed in: a 5-tab bottom-nav shell
@@ -78,8 +79,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         children: const [
           HomeScreen(),
           TasksScreen(),
-          _Placeholder(icon: Icons.qr_code_scanner, title: 'Scan', text: 'Pickup scanning is coming soon.'),
-          _Placeholder(icon: Icons.payments, title: 'COD', text: 'COD reconciliation is coming soon.'),
+          ScanScreen(),
+          CodScreen(),
           ProfileScreen(),
         ],
       ),
@@ -104,16 +105,4 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.icon, required this.title, required this.text});
-  final IconData icon;
-  final String title;
-  final String text;
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title)),
-        body: FleetEmpty(icon: icon, title: '$title — coming soon', text: text),
-      );
 }

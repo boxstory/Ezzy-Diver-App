@@ -40,6 +40,23 @@ void main() {
     expect(find.byType(NavigationDestination), findsNWidgets(5));
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
 
+    // Scan and COD are real screens now, not placeholders. The shell uses an
+    // IndexedStack, so a tab's content is offstage (and skipped by finders)
+    // until it is selected — select each, then assert its real content.
+    expect(find.textContaining('coming soon'), findsNothing);
+
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationBar), matching: find.text('Scan')));
+    await tester.pump();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 2);
+    expect(find.text('Scan a pickup'), findsOneWidget);
+
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationBar), matching: find.text('COD')));
+    await tester.pump();
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 3);
+    expect(find.text('COD In-Hand'), findsOneWidget);
+
     // Tapping the Profile tab switches the shell's selected index.
     await tester.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Profile')));
