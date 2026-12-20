@@ -8,6 +8,7 @@ import 'package:ezzy_delivery/services/session_store.dart';
 import 'package:ezzy_delivery/services/location_service.dart';
 import 'package:ezzy_delivery/services/push_service.dart';
 import 'package:ezzy_delivery/state/profile_provider.dart';
+import 'package:ezzy_delivery/state/theme_provider.dart';
 import 'package:ezzy_delivery/state/notifications_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
 import 'package:ezzy_delivery/state/duty_provider.dart';
@@ -76,8 +77,12 @@ void main() {
   testWidgets('SettingsScreen lists availability options and changes status', (tester) async {
     final api = MockApiService();
     final profile = ProfileProvider(api);
-    await tester.pumpWidget(ChangeNotifierProvider<ProfileProvider>.value(
-      value: profile,
+    final theme = ThemeProvider(await SharedPreferences.getInstance())..load();
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<ProfileProvider>.value(value: profile),
+        ChangeNotifierProvider<ThemeProvider>.value(value: theme),
+      ],
       child: const MaterialApp(home: SettingsScreen()),
     ));
     await settle(tester);

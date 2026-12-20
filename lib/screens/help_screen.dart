@@ -81,7 +81,7 @@ class HelpScreen extends StatelessWidget {
                           tilePadding: const EdgeInsets.symmetric(horizontal: 0),
                           childrenPadding: const EdgeInsets.only(right: 8, bottom: 12),
                           title: Text(f.$1,
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: EzzyColors.navy)),
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: context.ez.textStrong)),
                           children: [
                             Align(
                               alignment: Alignment.centerLeft,

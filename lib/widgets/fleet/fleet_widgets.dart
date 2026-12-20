@@ -4,14 +4,25 @@ import '../../theme.dart';
 /// Semantic tone → (foreground, light background) from the PWA palette.
 enum FleetTone { primary, success, warning, danger, info, neutral }
 
-({Color fg, Color bg}) _tone(FleetTone t) => switch (t) {
-      FleetTone.success => (fg: EzzyColors.success, bg: EzzyColors.successLight),
-      FleetTone.warning => (fg: EzzyColors.warning, bg: EzzyColors.warningLight),
-      FleetTone.danger => (fg: EzzyColors.danger, bg: EzzyColors.dangerLight),
-      FleetTone.info => (fg: EzzyColors.info, bg: EzzyColors.infoLight),
-      FleetTone.neutral => (fg: EzzyColors.grey600, bg: EzzyColors.grey100),
-      FleetTone.primary => (fg: EzzyColors.navy, bg: Color(0x14001F3F)),
-    };
+({Color fg, Color bg}) _tone(FleetTone t, bool isDark) {
+  final (Color fg, Color lightBg) = switch (t) {
+    FleetTone.success => (EzzyColors.success, EzzyColors.successLight),
+    FleetTone.warning => (EzzyColors.warning, EzzyColors.warningLight),
+    FleetTone.danger => (EzzyColors.danger, EzzyColors.dangerLight),
+    FleetTone.info => (EzzyColors.info, EzzyColors.infoLight),
+    FleetTone.neutral => (EzzyColors.grey600, EzzyColors.grey100),
+    FleetTone.primary => (EzzyColors.navy, const Color(0x14001F3F)),
+  };
+  if (!isDark) return (fg: fg, bg: lightBg);
+  // Dark: navy/neutral foregrounds vanish on dark chips — lift them; the bright
+  // semantic hues read fine, so reuse them over a low-alpha tint of themselves.
+  final dfg = switch (t) {
+    FleetTone.primary => const Color(0xFFBFD3F0),
+    FleetTone.neutral => EzzyColors.darkTextMuted,
+    _ => fg,
+  };
+  return (fg: dfg, bg: dfg.withValues(alpha: 0.18));
+}
 
 /// A rounded icon chip used across tiles and list rows.
 class FleetIconChip extends StatelessWidget {
@@ -21,7 +32,7 @@ class FleetIconChip extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) {
-    final c = _tone(tone);
+    final c = _tone(tone, context.ez.isDark);
     return Container(
       width: size,
       height: size,
@@ -31,7 +42,7 @@ class FleetIconChip extends StatelessWidget {
   }
 }
 
-/// White card with an optional header (icon + title + action) and a body.
+/// Card with an optional header (icon + title + action) and a body.
 class FleetCard extends StatelessWidget {
   const FleetCard({super.key, this.title, this.icon, this.action, required this.child, this.padding});
   final String? title;
@@ -42,12 +53,13 @@ class FleetCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ez = context.ez;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: ez.surface,
         borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
-        border: Border.all(color: EzzyColors.border),
+        border: Border.all(color: ez.surfaceBorder),
       ),
       padding: padding ?? const EdgeInsets.all(16),
       child: Column(
@@ -56,10 +68,10 @@ class FleetCard extends StatelessWidget {
           if (title != null) ...[
             Row(
               children: [
-                if (icon != null) ...[Icon(icon, size: 18, color: EzzyColors.navy), const SizedBox(width: 8)],
+                if (icon != null) ...[Icon(icon, size: 18, color: ez.textStrong), const SizedBox(width: 8)],
                 Expanded(
                   child: Text(title!,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: EzzyColors.navy)),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: ez.textStrong)),
                 ),
                 if (action != null) action!,
               ],
@@ -83,15 +95,16 @@ class FleetStatTile extends StatelessWidget {
   final FleetTone tone;
   @override
   Widget build(BuildContext context) {
+    final ez = context.ez;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         FleetIconChip(icon, tone: tone, size: 36),
         const SizedBox(height: 10),
-        Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: EzzyColors.navy)),
+        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ez.textStrong)),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
+        Text(label, style: TextStyle(fontSize: 12, color: ez.textMuted)),
       ],
     );
   }
@@ -104,7 +117,7 @@ class FleetBadge extends StatelessWidget {
   final FleetTone tone;
   @override
   Widget build(BuildContext context) {
-    final c = _tone(tone);
+    final c = _tone(tone, context.ez.isDark);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(color: c.bg, borderRadius: BorderRadius.circular(EzzyColors.radiusFull)),
@@ -135,11 +148,12 @@ class FleetListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ez = context.ez;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
       child: Container(
-        color: highlighted ? const Color(0xFFFFFBEA) : null,
+        color: highlighted ? ez.highlightBg : null,
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         child: Row(
           children: [
@@ -153,16 +167,16 @@ class FleetListItem extends StatelessWidget {
                       style: TextStyle(
                           fontWeight: highlighted ? FontWeight.w800 : FontWeight.w600,
                           fontSize: 14,
-                          color: EzzyColors.grey900)),
+                          color: ez.textStrong)),
                   if (subtitle != null && subtitle!.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(subtitle!, style: const TextStyle(fontSize: 12.5, color: EzzyColors.grey500)),
+                    Text(subtitle!, style: TextStyle(fontSize: 12.5, color: ez.textMuted)),
                   ],
                 ],
               ),
             ),
             if (trailing != null) trailing!
-            else if (onTap != null) const Icon(Icons.chevron_right, color: EzzyColors.grey400),
+            else if (onTap != null) Icon(Icons.chevron_right, color: ez.textFaint),
           ],
         ),
       ),
@@ -170,7 +184,8 @@ class FleetListItem extends StatelessWidget {
   }
 }
 
-/// The navy wallet hero card (gradient + optional gold glow).
+/// The navy wallet hero card (gradient + optional gold glow). Intentionally
+/// navy in both light and dark — it is the brand anchor.
 class FleetWalletCard extends StatelessWidget {
   const FleetWalletCard({super.key, required this.child});
   final Widget child;
@@ -201,6 +216,7 @@ class FleetEmpty extends StatelessWidget {
   final Widget? action;
   @override
   Widget build(BuildContext context) {
+    final ez = context.ez;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -210,14 +226,15 @@ class FleetEmpty extends StatelessWidget {
             Container(
               width: 72,
               height: 72,
-              decoration: const BoxDecoration(color: EzzyColors.grey100, shape: BoxShape.circle),
-              child: Icon(icon, size: 32, color: EzzyColors.grey400),
+              decoration: BoxDecoration(
+                  color: ez.isDark ? EzzyColors.darkBorder : EzzyColors.grey100, shape: BoxShape.circle),
+              child: Icon(icon, size: 32, color: ez.textFaint),
             ),
             const SizedBox(height: 16),
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: EzzyColors.navy)),
+            Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: ez.textStrong)),
             if (text != null) ...[
               const SizedBox(height: 6),
-              Text(text!, textAlign: TextAlign.center, style: const TextStyle(color: EzzyColors.grey500)),
+              Text(text!, textAlign: TextAlign.center, style: TextStyle(color: ez.textMuted)),
             ],
             if (action != null) ...[const SizedBox(height: 16), action!],
           ],
@@ -235,7 +252,7 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
         child: Text(title.toUpperCase(),
-            style: const TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: EzzyColors.grey500)),
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: context.ez.textMuted)),
       );
 }

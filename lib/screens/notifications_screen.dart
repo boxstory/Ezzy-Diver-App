@@ -119,7 +119,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ? null
           : Container(
               width: 10, height: 10,
-              decoration: const BoxDecoration(color: EzzyColors.navy, shape: BoxShape.circle)),
+              decoration: BoxDecoration(color: context.ez.textStrong, shape: BoxShape.circle)),
       onTap: n.isRead ? null : () => p.markRead(n.id),
     );
   }

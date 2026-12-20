@@ -66,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
         Text('Hello${s.driverName.isNotEmpty ? ', ${s.driverName}' : ''} 👋',
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: EzzyColors.navy)),
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: context.ez.textStrong)),
         const SizedBox(height: 4),
         const Text("Here's your day at a glance.", style: TextStyle(color: EzzyColors.grey500)),
         const SizedBox(height: 16),
@@ -102,19 +102,19 @@ class _HomeScreenState extends State<HomeScreen> {
           onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const HubBatchesScreen())),
           child: FleetCard(
-            child: Row(children: const [
-              FleetIconChip(Icons.warehouse, tone: FleetTone.info),
-              SizedBox(width: 12),
+            child: Row(children: [
+              const FleetIconChip(Icons.warehouse, tone: FleetTone.info),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Hub pickups',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: EzzyColors.navy)),
-                  SizedBox(height: 2),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: context.ez.textStrong)),
+                  const SizedBox(height: 2),
                   Text('Collect and deliver batched orders from the hub.',
-                      style: TextStyle(color: EzzyColors.grey500, fontSize: 12.5)),
+                      style: TextStyle(color: context.ez.textMuted, fontSize: 12.5)),
                 ]),
               ),
-              Icon(Icons.chevron_right, color: EzzyColors.grey400),
+              Icon(Icons.chevron_right, color: context.ez.textFaint),
             ]),
           ),
         ),
@@ -159,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _mini(String value, String label) => Column(children: [
-        Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: EzzyColors.navy)),
+        Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: context.ez.textStrong)),
         const SizedBox(height: 2),
         Text(label, style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
       ]);

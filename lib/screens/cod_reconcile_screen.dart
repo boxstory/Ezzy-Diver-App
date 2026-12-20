@@ -140,8 +140,8 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                                             .join(' · '),
                                         style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
                                     secondary: Text('${amount2(t.codCollectedAmount)} QR',
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700, color: EzzyColors.navy)),
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w700, color: context.ez.textStrong)),
                                   ),
                               ],
                             ),

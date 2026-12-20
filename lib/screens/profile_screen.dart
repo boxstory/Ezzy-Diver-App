@@ -148,31 +148,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const VehiclesDocumentsScreen())),
             ),
-            const Divider(height: 1, color: EzzyColors.border),
+            Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.tune, title: 'Settings', subtitle: 'Availability, account',
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SettingsScreen())),
             ),
-            const Divider(height: 1, color: EzzyColors.border),
+            Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.help_outline, title: 'Help & Support', subtitle: 'FAQ, contact us',
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const HelpScreen())),
             ),
-            const Divider(height: 1, color: EzzyColors.border),
+            Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.info_outline, title: 'About', tone: FleetTone.neutral,
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const AboutScreen())),
             ),
-            const Divider(height: 1, color: EzzyColors.border),
+            Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.gavel, title: 'Terms of Service', tone: FleetTone.neutral,
               onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const TermsScreen())),
             ),
-            const Divider(height: 1, color: EzzyColors.border),
+            Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.logout, tone: FleetTone.danger, title: 'Logout', onTap: _logout),
           ]),

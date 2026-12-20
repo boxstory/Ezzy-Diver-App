@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'services/api_service.dart';
@@ -17,12 +18,15 @@ import 'state/home_provider.dart';
 import 'state/earnings_provider.dart';
 import 'state/notifications_provider.dart';
 import 'state/profile_provider.dart';
+import 'state/theme_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
 import 'theme.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final themeProvider = ThemeProvider(prefs)..load();
   final session = SessionStore();
   final ApiService api = AppConfig.useMock
       ? MockApiService()
@@ -35,6 +39,7 @@ void main() {
     MultiProvider(
       providers: [
         Provider<ApiService>.value(value: api),
+        ChangeNotifierProvider.value(value: themeProvider),
         ChangeNotifierProvider.value(value: auth..restoreSession()),
         ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())),
         ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
@@ -54,10 +59,13 @@ class EzzyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = context.watch<ThemeProvider>().mode;
     return MaterialApp(
       title: 'EZZY Delivery',
       debugShowCheckedModeBanner: false,
       theme: ezzyTheme,
+      darkTheme: ezzyDarkTheme,
+      themeMode: themeMode,
       home: Consumer<AuthProvider>(
         builder: (context, auth, _) {
           if (auth.isRestoring) {

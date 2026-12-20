@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/profile_provider.dart';
+import '../state/theme_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import 'help_screen.dart';
@@ -63,9 +64,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                       decoration: BoxDecoration(
-                        color: selected ? EzzyColors.grey50 : null,
+                        color: selected
+                            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.08)
+                            : null,
                         borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
-                        border: Border.all(color: selected ? EzzyColors.navy : EzzyColors.border),
+                        border: Border.all(
+                            color: selected
+                                ? Theme.of(context).colorScheme.primary
+                                : context.ez.surfaceBorder),
                       ),
                       child: Row(children: [
                         Container(width: 10, height: 10,
@@ -74,12 +80,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         Text(c.$2,
                             style: TextStyle(
                                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                                color: EzzyColors.grey900)),
+                                color: context.ez.textStrong)),
                         const Spacer(),
                         if (selected && p.savingAvailability)
                           const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                         else if (selected)
-                          const Icon(Icons.check_circle, color: EzzyColors.navy, size: 20),
+                          Icon(Icons.check_circle, color: Theme.of(context).colorScheme.primary, size: 20),
                       ]),
                     ),
                   ),
@@ -90,6 +96,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(p.error!, style: const TextStyle(color: EzzyColors.danger, fontSize: 12)),
               ],
             ]),
+          ),
+          const SizedBox(height: 16),
+          FleetCard(
+            title: 'Appearance',
+            icon: Icons.brightness_6,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Choose how the app looks.',
+                      style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                          value: ThemeMode.light, icon: Icon(Icons.light_mode), label: Text('Light')),
+                      ButtonSegment(
+                          value: ThemeMode.system, icon: Icon(Icons.brightness_auto), label: Text('System')),
+                      ButtonSegment(
+                          value: ThemeMode.dark, icon: Icon(Icons.dark_mode), label: Text('Dark')),
+                    ],
+                    selected: {context.watch<ThemeProvider>().mode},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (s) =>
+                        context.read<ThemeProvider>().setMode(s.first),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           FleetCard(

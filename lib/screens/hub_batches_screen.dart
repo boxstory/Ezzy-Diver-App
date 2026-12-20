@@ -95,7 +95,7 @@ class _BatchCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(b.batchNumber,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: EzzyColors.navy)),
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: context.ez.textStrong)),
                 ),
                 FleetBadge(chip.label, tone: chip.tone),
               ],

@@ -95,8 +95,8 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                 children: [
                   Expanded(
                     child: Text(b.batchNumber,
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w800, fontSize: 18, color: EzzyColors.navy)),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 18, color: context.ez.textStrong)),
                   ),
                   FleetBadge(chip.label, tone: chip.tone),
                 ],
