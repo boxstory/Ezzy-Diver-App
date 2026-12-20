@@ -12,6 +12,7 @@ import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
 import 'earnings_screen.dart';
+import 'vehicles_documents_screen.dart';
 import 'settings_screen.dart';
 import 'help_screen.dart';
 import 'info_screens.dart';
@@ -141,6 +142,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           icon: Icons.settings,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Column(children: [
+            FleetListItem(
+              icon: Icons.directions_car, title: 'Vehicles & Documents',
+              subtitle: 'View vehicles, upload documents',
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const VehiclesDocumentsScreen())),
+            ),
+            const Divider(height: 1, color: EzzyColors.border),
             FleetListItem(
               icon: Icons.tune, title: 'Settings', subtitle: 'Availability, account',
               onTap: () => Navigator.of(context).push(
