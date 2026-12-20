@@ -34,8 +34,27 @@ class HubBatchesProvider extends ChangeNotifier {
 
   Future<bool> accept(int id) => _mutate(() => _api.acceptHubBatch(id));
 
-  Future<bool> advance(int id, String status) =>
-      _mutate(() => _api.updateHubBatchStatus(id, status));
+  /// Advances the batch; returns the server's new status string, or null on
+  /// failure (with [error] set).
+  Future<String?> advance(int id, String status) async {
+    isBusy = true;
+    error = null;
+    notifyListeners();
+    try {
+      final newStatus = await _api.updateHubBatchStatus(id, status);
+      await load();
+      return newStatus;
+    } on ApiException catch (e) {
+      error = e.userMessage;
+      return null;
+    } catch (_) {
+      error = 'Could not update the batch.';
+      return null;
+    } finally {
+      isBusy = false;
+      notifyListeners();
+    }
+  }
 
   Future<bool> _mutate(Future<void> Function() action) async {
     isBusy = true;

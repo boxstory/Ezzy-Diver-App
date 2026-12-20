@@ -102,6 +102,15 @@ void main() {
       expect(p.batches.firstWhere((b) => b.id == assigned.id).status, 'in_progress');
     });
 
+    test('advance returns the server status string', () async {
+      final p = HubBatchesProvider(MockApiService());
+      await p.load();
+      final assigned = p.batches.firstWhere((b) => b.status == 'assigned');
+      await p.accept(assigned.id);
+      final returned = await p.advance(assigned.id, 'in_progress');
+      expect(returned, 'in_progress');
+    });
+
     test('load surfaces an error message on failure', () async {
       final p = HubBatchesProvider(_FailingApi());
       await p.load();

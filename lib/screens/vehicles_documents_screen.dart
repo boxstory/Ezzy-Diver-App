@@ -10,6 +10,18 @@ import '../widgets/fmt.dart';
 
 const _docTypes = ['QID', 'Driving License', 'Passport', 'National Identification'];
 
+/// Badge for a document's expiry: "Expired" (past) or "Expiring" (within 30
+/// days). Returns null when there is no expiry or it is comfortably in future.
+({String label, FleetTone tone})? documentExpiryBadge(DateTime? expiry) {
+  if (expiry == null) return null;
+  final now = DateTime.now();
+  if (expiry.isBefore(now)) return (label: 'Expired', tone: FleetTone.danger);
+  if (expiry.isBefore(now.add(const Duration(days: 30)))) {
+    return (label: 'Expiring', tone: FleetTone.warning);
+  }
+  return null;
+}
+
 /// Vehicles & documents (pushed from Profile). Vehicles are read-only; a form
 /// uploads or updates a document (type, number, expiry, optional front/back).
 class VehiclesDocumentsScreen extends StatefulWidget {
@@ -151,10 +163,10 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
                       if (doc.documentNo.isNotEmpty) '#${doc.documentNo}',
                       if (doc.expiryDate != null) 'exp ${shortDate(doc.expiryDate)}',
                     ].join(' · '),
-                    trailing: doc.expiryDate != null &&
-                            doc.expiryDate!.isBefore(DateTime.now().add(const Duration(days: 30)))
-                        ? const FleetBadge('Expiring', tone: FleetTone.warning)
-                        : null,
+                    trailing: switch (documentExpiryBadge(doc.expiryDate)) {
+                      final b? => FleetBadge(b.label, tone: b.tone),
+                      null => null,
+                    },
                   ),
               ]),
       );

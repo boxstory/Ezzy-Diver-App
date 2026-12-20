@@ -164,10 +164,13 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     subtitle: t.taskNumber != null ? '#${t.taskNumber}' : t.description,
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => TransactionDetailScreen(code: t.code))),
-                    trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: t.amount.startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: t.amount.startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
+                      const Icon(Icons.chevron_right, color: EzzyColors.grey400),
+                    ]),
                   ),
               ]),
       );
@@ -188,8 +191,11 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     subtitle: '${s.statusDisplay} · ${s.totalDeliveries} deliveries',
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => SettlementDetailScreen(code: s.code))),
-                    trailing: FleetBadge(s.statusDisplay,
-                        tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      FleetBadge(s.statusDisplay,
+                          tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning),
+                      const Icon(Icons.chevron_right, color: EzzyColors.grey400),
+                    ]),
                   ),
               ]),
       );

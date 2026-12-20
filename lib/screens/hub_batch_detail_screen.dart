@@ -49,9 +49,10 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
   }
 
   Future<void> _advance(String status) async {
-    final ok = await context.read<HubBatchesProvider>().advance(widget.id, status);
+    final newStatus = await context.read<HubBatchesProvider>().advance(widget.id, status);
     if (!mounted) return;
-    _after(ok, 'Marked as ${_statusLabel(status)}');
+    // Trust the server's returned status for the confirmation, not the request.
+    _after(newStatus != null, 'Marked as ${_statusLabel(newStatus ?? status)}');
   }
 
   void _after(bool ok, String okMsg) {

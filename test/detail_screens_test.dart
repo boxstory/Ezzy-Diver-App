@@ -40,6 +40,13 @@ void main() {
     expect(find.textContaining('TXN-1001'), findsOneWidget);
   });
 
+  testWidgets('earnings rows show a chevron affordance for their tap', (tester) async {
+    await tester.pumpWidget(wrap(const EarningsScreen(), MockApiService()));
+    await settle(tester);
+    // The tappable transaction/settlement rows should hint they are tappable.
+    expect(find.byIcon(Icons.chevron_right), findsWidgets);
+  });
+
   testWidgets('tapping an earnings transaction opens its detail', (tester) async {
     await tester.pumpWidget(wrap(const EarningsScreen(), MockApiService()));
     await settle(tester);
