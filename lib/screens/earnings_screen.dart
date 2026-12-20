@@ -1,0 +1,188 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/settlement.dart';
+import '../models/transaction.dart';
+import '../state/earnings_provider.dart';
+import '../theme.dart';
+import '../widgets/fleet/fleet_widgets.dart';
+
+/// Earnings page (pushed from Profile): wallet summary, period filter,
+/// breakdown, transactions and settlements. Native port of the PWA earnings.
+class EarningsScreen extends StatefulWidget {
+  const EarningsScreen({super.key});
+  @override
+  State<EarningsScreen> createState() => _EarningsScreenState();
+}
+
+class _EarningsScreenState extends State<EarningsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final p = context.read<EarningsProvider>();
+      if (p.stats == null && !p.isLoading) p.load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<EarningsProvider>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Earnings')),
+      body: p.stats == null
+          ? (p.error != null
+              ? Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(p.error!, style: const TextStyle(color: EzzyColors.danger)),
+                    TextButton(onPressed: p.load, child: const Text('Retry')),
+                  ]),
+                )
+              : const Center(child: CircularProgressIndicator()))
+          : RefreshIndicator(
+                  onRefresh: p.load,
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _wallet(p),
+                      const SizedBox(height: 16),
+                      _periodTabs(p),
+                      const SizedBox(height: 16),
+                      _breakdown(p),
+                      const SizedBox(height: 16),
+                      _transactions(p.transactions),
+                      const SizedBox(height: 16),
+                      _settlements(p.settlements),
+                    ],
+                  ),
+                ),
+    );
+  }
+
+  Widget _wallet(EarningsProvider p) {
+    final s = p.stats!;
+    return FleetWalletCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 13)),
+          const SizedBox(height: 6),
+          Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text(s.totalLifetimeEarnings,
+                style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+            const SizedBox(width: 6),
+            const Text('QR', style: TextStyle(color: Colors.white70)),
+          ]),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              _wStat('COD In-Hand', '${s.codInHand} QR'),
+              _wStat('Pending', '${s.pendingEarnings} QR'),
+              _wStat('Available', '${s.availableCredit} QR'),
+            ],
+          ),
+          if (s.isWalletWarning || s.isWalletBlocked) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+              child: Row(children: [
+                const Icon(Icons.warning_amber_rounded, color: EzzyColors.gold, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    s.isWalletBlocked
+                        ? 'Wallet limit reached — settle COD to continue.'
+                        : 'Approaching your wallet limit (${s.walletUsagePct.toStringAsFixed(0)}%).',
+                    style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                  ),
+                ),
+              ]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _wStat(String label, String value) => Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        ]),
+      );
+
+  Widget _periodTabs(EarningsProvider p) => SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'week', label: Text('Week')),
+          ButtonSegment(value: 'month', label: Text('Month')),
+          ButtonSegment(value: 'all', label: Text('All')),
+        ],
+        selected: {p.period},
+        showSelectedIcon: false,
+        onSelectionChanged: (s) => p.setPeriod(s.first),
+      );
+
+  Widget _breakdown(EarningsProvider p) {
+    final s = p.stats!;
+    return Row(
+      children: [
+        Expanded(
+            child: FleetStatTile(
+                icon: Icons.local_shipping, tone: FleetTone.info,
+                value: '${s.totalDeliveries}', label: 'Deliveries')),
+        const SizedBox(width: 12),
+        Expanded(
+            child: FleetStatTile(
+                icon: Icons.payments, tone: FleetTone.success,
+                value: s.earningsThisPeriod, label: 'This Period (QR)')),
+        const SizedBox(width: 12),
+        Expanded(
+            child: FleetStatTile(
+                icon: Icons.account_balance_wallet, tone: FleetTone.warning,
+                value: s.pendingSettlementAmount, label: 'To Settle (QR)')),
+      ],
+    );
+  }
+
+  Widget _transactions(List<Transaction> txns) => FleetCard(
+        title: 'Recent Earnings',
+        icon: Icons.receipt_long,
+        child: txns.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('No earnings yet.', style: TextStyle(color: EzzyColors.grey500)))
+            : Column(children: [
+                for (final t in txns)
+                  FleetListItem(
+                    icon: t.type == 'bonus' ? Icons.card_giftcard : Icons.payments,
+                    tone: t.amount.startsWith('-') ? FleetTone.danger : FleetTone.success,
+                    title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
+                    subtitle: t.taskNumber != null ? '#${t.taskNumber}' : t.description,
+                    trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: EzzyColors.success)),
+                  ),
+              ]),
+      );
+
+  Widget _settlements(List<Settlement> settlements) => FleetCard(
+        title: 'Settlements',
+        icon: Icons.account_balance,
+        child: settlements.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text('No settlements yet.', style: TextStyle(color: EzzyColors.grey500)))
+            : Column(children: [
+                for (final s in settlements)
+                  FleetListItem(
+                    icon: Icons.account_balance,
+                    tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning,
+                    title: '${s.netAmount} QR',
+                    subtitle: '${s.statusDisplay} · ${s.totalDeliveries} deliveries',
+                    trailing: FleetBadge(s.statusDisplay,
+                        tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning),
+                  ),
+              ]),
+      );
+}
