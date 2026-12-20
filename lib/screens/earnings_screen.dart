@@ -161,7 +161,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                     subtitle: t.taskNumber != null ? '#${t.taskNumber}' : t.description,
                     trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: EzzyColors.success)),
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: t.amount.startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
                   ),
               ]),
       );

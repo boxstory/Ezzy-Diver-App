@@ -35,6 +35,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final p = context.watch<NotificationsProvider>();
+    // In the Unread view, drop items the moment they're marked read (optimistic)
+    // rather than leaving them until the next reload.
+    final visible = p.unreadOnly ? p.items.where((n) => !n.isRead).toList() : p.items;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
@@ -83,7 +86,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       )
                     : RefreshIndicator(
                         onRefresh: p.load,
-                        child: p.items.isEmpty
+                        child: visible.isEmpty
                             ? ListView(children: const [
                                 SizedBox(height: 80),
                                 FleetEmpty(
@@ -93,9 +96,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                               ])
                             : ListView.separated(
                                 padding: const EdgeInsets.all(16),
-                                itemCount: p.items.length,
+                                itemCount: visible.length,
                                 separatorBuilder: (_, __) => const Divider(height: 1),
-                                itemBuilder: (_, i) => _row(context, p, p.items[i]),
+                                itemBuilder: (_, i) => _row(context, p, visible[i]),
                               ),
                       ),
           ),
