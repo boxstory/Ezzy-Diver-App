@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/auth_provider.dart';
@@ -11,8 +12,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController(text: 'driver@3pl.com');
-  final _password = TextEditingController(text: 'password123');
+  final _email = TextEditingController(text: kDebugMode ? 'dvr_mskp@ezzydelivery.qa' : '');
+  final _password = TextEditingController();
 
   @override
   void dispose() {
@@ -77,9 +78,11 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('Sign In'),
                         ),
-                        const SizedBox(height: 16),
-                        const Text('Demo: driver@3pl.com / password123',
-                            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        if (kDebugMode) ...[
+                          const SizedBox(height: 16),
+                          const Text('Debug build — enter your driver credentials',
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        ],
                       ]),
                     ),
                   ),

@@ -6,6 +6,14 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -144,9 +152,152 @@ class RestApiService implements ApiService {
     }
   }
 
+  // ---------- Phase 2 (generic REST shapes) ----------
+
+  @override
+  Future<DriverStats> getEarningsSummary({String period = 'month'}) async {
+    final dash = await _send('GET', 'driver/dashboard') as Map<String, dynamic>;
+    var stats = DriverStats.fromDashboard(dash);
+    final perf = await _send('GET', 'driver/performance-metrics', query: {'period': period});
+    if (perf is Map) stats = stats.withPerformance(perf.cast<String, dynamic>());
+    return stats;
+  }
+
+  @override
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
+    final j = await _send('GET', 'driver/transactions', query: {
+      if (type != null) 'type': type,
+      if (from != null) 'start_date': _ymd(from),
+      if (to != null) 'end_date': _ymd(to),
+    });
+    return _txnList(j);
+  }
+
+  @override
+  Future<List<Settlement>> getSettlements({String? status}) async {
+    final j = await _send('GET', 'driver/settlements', query: {if (status != null) 'status': status});
+    final raw = (j is Map && j['settlements'] is List) ? j['settlements'] as List : (j as List? ?? const []);
+    return raw.map((e) => Settlement.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false}) async {
+    final j = await _send('GET', 'driver/notifications', query: {if (unreadOnly) 'unread': '1'});
+    return NotificationsPage.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<int> markNotificationsRead({List<int>? ids}) async {
+    final j = await _send('POST', 'driver/notifications/mark-read', body: {if (ids != null) 'ids': ids});
+    return (j is Map && j['marked_read'] is int) ? j['marked_read'] as int : (ids?.length ?? 0);
+  }
+
+  @override
+  Future<DriverProfile> getProfile() async =>
+      DriverProfile.fromJson((await _send('GET', 'driver/profile') as Map).cast<String, dynamic>());
+
+  @override
+  Future<DriverProfile> setAvailability(String availability) async {
+    await _send('POST', 'driver/status', body: {'availability': availability});
+    return getProfile();
+  }
+
+  // ---------- Phase 3 (generic REST shapes) ----------
+
+  @override
+  Future<CodPending> getPendingCod() async =>
+      CodPending.fromJson((await _send('GET', 'driver/cod/pending') as Map).cast<String, dynamic>());
+
+  @override
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes}) async {
+    final j = await _send('POST', 'driver/cod/submit', body: {
+      'task_id': taskId,
+      'payment_method': paymentMethod,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.single((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes}) async {
+    final j = await _send('POST', 'driver/cod/submit-bulk', body: {
+      'task_ids': taskIds,
+      'payment_method': paymentMethod,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.bulk((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<Transaction> getTransaction(String code) async => Transaction.fromJson(
+      (await _send('GET', 'driver/transactions/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>());
+
+  @override
+  Future<Settlement> getSettlement(String code) async => Settlement.fromJson(
+      (await _send('GET', 'driver/settlements/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>());
+
+  @override
+  Future<List<HubBatch>> getHubBatches() async {
+    final j = await _send('GET', 'driver/hub-batches');
+    final raw = j is List ? j : (j is Map && j['batches'] is List ? j['batches'] as List : const []);
+    return raw.map((e) => HubBatch.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<HubBatch> getHubBatch(int id) async =>
+      HubBatch.fromJson((await _send('GET', 'driver/hub-batches/$id') as Map).cast<String, dynamic>());
+
+  @override
+  Future<void> acceptHubBatch(int id) async {
+    await _send('POST', 'driver/hub-batches/$id/accept', body: const {});
+  }
+
+  @override
+  Future<String> updateHubBatchStatus(int id, String status) async {
+    final j = await _send('POST', 'driver/hub-batches/$id/status', body: {'status': status});
+    final s = (j is Map ? j['status'] : null);
+    return s is String && s.isNotEmpty ? s : status;
+  }
+
+  @override
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  }) async {
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('driver/documents/upload'));
+      req.fields['document_type'] = documentType;
+      req.fields['document_no'] = documentNo;
+      if (expiry != null && expiry.isNotEmpty) req.fields['document_expiry_date'] = expiry;
+      if (frontPath != null && frontPath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('document_file', frontPath));
+      }
+      if (backPath != null && backPath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('document_file_back', backPath));
+      }
+      return req;
+    }
+    final j = await _sendRaw(build, timeout: AppConfig.uploadTimeout);
+    final action = (j is Map ? j['action'] : null);
+    return action is String && action.isNotEmpty ? action : 'created';
+  }
+
   // ---------- plumbing ----------
 
   Order _order(Object? j) => Order.fromJson((j as Map).cast<String, dynamic>());
+
+  List<Transaction> _txnList(Object? j) {
+    final raw = (j is Map && j['transactions'] is List) ? j['transactions'] as List : (j as List? ?? const []);
+    return raw.map((e) => Transaction.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Uri _url(String path, [Map<String, String>? query]) =>
       _base.resolve(path).replace(queryParameters: (query == null || query.isEmpty) ? null : query);

@@ -13,8 +13,12 @@ import 'services/push_service.dart';
 import 'state/duty_provider.dart';
 import 'state/auth_provider.dart';
 import 'state/orders_provider.dart';
+import 'state/home_provider.dart';
+import 'state/earnings_provider.dart';
+import 'state/notifications_provider.dart';
+import 'state/profile_provider.dart';
 import 'screens/login_screen.dart';
-import 'screens/dashboard_screen.dart';
+import 'screens/home_shell.dart';
 import 'theme.dart';
 
 void main() {
@@ -34,6 +38,10 @@ void main() {
         ChangeNotifierProvider.value(value: auth..restoreSession()),
         ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())),
         ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+        ChangeNotifierProvider(create: (_) => HomeProvider(api)),
+        ChangeNotifierProvider(create: (_) => EarningsProvider(api)),
+        ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ChangeNotifierProvider(create: (_) => ProfileProvider(api)),
         Provider(create: (_) => PushService(api)),
       ],
       child: const EzzyApp(),
@@ -55,7 +63,7 @@ class EzzyApp extends StatelessWidget {
           if (auth.isRestoring) {
             return const Scaffold(body: Center(child: CircularProgressIndicator()));
           }
-          return auth.user == null ? const LoginScreen() : const DashboardScreen();
+          return auth.user == null ? const LoginScreen() : const HomeShell();
         },
       ),
     );

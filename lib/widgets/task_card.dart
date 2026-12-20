@@ -189,7 +189,7 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Text(text, style: onTap != null
-        ? const TextStyle(decoration: TextDecoration.underline, decorationColor: ezzyYellowDark)
+        ? const TextStyle(decoration: TextDecoration.underline, decorationColor: EzzyColors.navy)
         : style);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
