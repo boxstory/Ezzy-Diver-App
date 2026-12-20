@@ -7,6 +7,7 @@ import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
 import 'earnings_screen.dart';
+import 'hub_batches_screen.dart';
 
 /// Home tab: greeting, wallet hero, today's deliveries, this-week performance
 /// and a short recent-activity list. Mirrors the PWA home dashboard.
@@ -94,6 +95,28 @@ class _HomeScreenState extends State<HomeScreen> {
             _mini('${s.successRate.toStringAsFixed(0)}%', 'Success'),
             _mini('⭐ ${rating5(s.customerRating).toStringAsFixed(1)}', 'Rating'),
           ]),
+        ),
+        const SizedBox(height: 16),
+        InkWell(
+          borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+          onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const HubBatchesScreen())),
+          child: FleetCard(
+            child: Row(children: const [
+              FleetIconChip(Icons.warehouse, tone: FleetTone.info),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Hub pickups',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: EzzyColors.navy)),
+                  SizedBox(height: 2),
+                  Text('Collect and deliver batched orders from the hub.',
+                      style: TextStyle(color: EzzyColors.grey500, fontSize: 12.5)),
+                ]),
+              ),
+              Icon(Icons.chevron_right, color: EzzyColors.grey400),
+            ]),
+          ),
         ),
         const SizedBox(height: 16),
         FleetCard(
