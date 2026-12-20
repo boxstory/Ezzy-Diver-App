@@ -1,0 +1,54 @@
+import 'json_utils.dart';
+
+/// A driver wallet transaction from `GET driver/transactions/`.
+/// Money fields are display strings.
+class Transaction {
+  final String code;
+  final String type;
+  final String typeDisplay;
+  final String amount;
+  final String description;
+  final String paymentMethod;
+  final String referenceNumber;
+  final int? taskId;
+  final String? taskNumber;
+  final String? settlementCode;
+  final String codInHandAfter;
+  final String walletBalanceAfter;
+  final String pendingEarningsAfter;
+  final DateTime? createdAt;
+
+  const Transaction({
+    required this.code,
+    required this.type,
+    required this.typeDisplay,
+    required this.amount,
+    this.description = '',
+    this.paymentMethod = '',
+    this.referenceNumber = '',
+    this.taskId,
+    this.taskNumber,
+    this.settlementCode,
+    this.codInHandAfter = '0',
+    this.walletBalanceAfter = '0',
+    this.pendingEarningsAfter = '0',
+    this.createdAt,
+  });
+
+  factory Transaction.fromJson(Map<String, dynamic> j) => Transaction(
+        code: jstr(j['transaction_code']),
+        type: jstr(j['transaction_type']),
+        typeDisplay: jstr(j['transaction_type_display'], jstr(j['transaction_type'])),
+        amount: jmoney(j['amount']),
+        description: jstr(j['description']),
+        paymentMethod: jstr(j['payment_method']),
+        referenceNumber: jstr(j['reference_number']),
+        taskId: jintOrNull(j['task_id']),
+        taskNumber: jstrOrNull(j['task_number']),
+        settlementCode: jstrOrNull(j['settlement_code']),
+        codInHandAfter: jmoney(j['cod_in_hand_after']),
+        walletBalanceAfter: jmoney(j['wallet_balance_after']),
+        pendingEarningsAfter: jmoney(j['pending_earnings_after']),
+        createdAt: jdate(j['created_at']),
+      );
+}
