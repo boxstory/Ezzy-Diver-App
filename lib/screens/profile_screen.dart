@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/driver_profile.dart';
@@ -44,6 +45,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'returning' => ('Returning', FleetTone.info),
         _ => ('Offline', FleetTone.neutral),
       };
+
+  Future<void> _pickAvatar() async {
+    final profile = context.read<ProfileProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
+    if (x == null) return;
+    final ok = await profile.uploadAvatar(x.path);
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(
+        content: Text(ok ? 'Photo updated' : (profile.error ?? 'Could not update your photo.'))));
+  }
 
   Future<void> _logout() async {
     final orders = context.read<OrdersProvider>();
@@ -194,17 +206,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final initials = d.name.trim().isEmpty
         ? 'D'
         : d.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0]).join().toUpperCase();
+    final hasPhoto = d.photoUrl != null && d.photoUrl!.isNotEmpty;
     return FleetWalletCard(
       child: Row(children: [
-        Container(
-          width: 64, height: 64,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+        Semantics(
+          button: true,
+          label: 'Change profile photo',
+          child: GestureDetector(
+            key: const Key('avatar_tap'),
+            onTap: _pickAvatar,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 64, height: 64,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+                    image: hasPhoto
+                        ? DecorationImage(
+                            image: NetworkImage(d.photoUrl!), fit: BoxFit.cover)
+                        : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: hasPhoto
+                      ? null
+                      : Text(initials,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                ),
+                Positioned(
+                  right: -4, bottom: -4,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: const BoxDecoration(
+                        color: EzzyColors.gold, shape: BoxShape.circle),
+                    child: const Icon(Icons.photo_camera, size: 14, color: EzzyColors.navy),
+                  ),
+                ),
+              ],
+            ),
           ),
-          alignment: Alignment.center,
-          child: Text(initials,
-              style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
         ),
         const SizedBox(width: 16),
         Expanded(

@@ -211,6 +211,7 @@ class MockApiService implements ApiService {
     },
   ];
   int _nextVehicleId = 2;
+  String? _photoUrl;
 
   @override
   Future<DriverProfile> getProfile() async {
@@ -218,6 +219,7 @@ class MockApiService implements ApiService {
     return DriverProfile.fromJson({
       'driver_id': 1, 'driver_code': 'DRV1', 'driver_phone': '+97455500001',
       'driver_rating': 4.7, 'driver_rating_count': 28, 'driver_status': 'active',
+      if (_photoUrl != null) 'driver_photo': _photoUrl,
       'driver_availability': _availability, 'created_at': '2026-01-10T08:00:00Z',
       'profile': {'first_name': 'Alex', 'last_name': 'Ray', 'email': 'driver@3pl.com'},
       'driver_vehicle': _vehicles.map((v) => Map<String, dynamic>.from(v)).toList(),
@@ -461,6 +463,13 @@ class MockApiService implements ApiService {
     if (vehicleColor != null) row['vehicle_color'] = vehicleColor;
     if (vehicleStatus != null) row['vehicle_status'] = vehicleStatus;
     return DriverVehicle.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  @override
+  Future<String> uploadAvatar(String photoPath) async {
+    await _delay(400);
+    _photoUrl = 'https://mock.local/media/${photoPath.split(RegExp(r'[\\/]')).last}';
+    return _photoUrl!;
   }
 
   static List<AppNotification> _seedNotifs() {

@@ -144,6 +144,10 @@ abstract class ApiService {
     String? vehicleColor,
     String? vehicleStatus,
   });
+
+  /// Uploads a new profile photo (avatar) from a local [photoPath] via
+  /// multipart; returns the stored photo URL.
+  Future<String> uploadAvatar(String photoPath);
 }
 
 class LocationPing {

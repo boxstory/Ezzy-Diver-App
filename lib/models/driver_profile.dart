@@ -16,6 +16,7 @@ class DriverProfile {
   final String? availability;
   final String name;
   final String? email;
+  final String? photoUrl;
   final double rating;
   final int ratingCount;
   final DateTime? memberSince;
@@ -37,6 +38,7 @@ class DriverProfile {
     this.availability,
     required this.name,
     this.email,
+    this.photoUrl,
     this.rating = 0.0,
     this.ratingCount = 0,
     this.memberSince,
@@ -63,6 +65,7 @@ class DriverProfile {
       availability: jstrOrNull(j['driver_availability']),
       name: name.isNotEmpty ? name : 'Driver',
       email: jstrOrNull(profile['email']),
+      photoUrl: jstrOrNull(j['driver_photo']),
       rating: jdouble(j['driver_rating']),
       ratingCount: jint(j['driver_rating_count']),
       memberSince: jdate(j['created_at']),

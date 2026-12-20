@@ -88,4 +88,14 @@ void main() {
     await p.load();
     expect(p.error, isNotNull);
   });
+
+  test('ProfileProvider.uploadAvatar updates the profile photo', () async {
+    final p = ProfileProvider(MockApiService());
+    await p.load();
+    expect(p.profile!.photoUrl, isNull);
+    final ok = await p.uploadAvatar('/tmp/selfie.jpg');
+    expect(ok, isTrue);
+    expect(p.profile!.photoUrl, contains('selfie.jpg'));
+    expect(p.savingAvatar, isFalse);
+  });
 }

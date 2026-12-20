@@ -11,6 +11,7 @@ class ProfileProvider extends ChangeNotifier {
   DriverProfile? profile;
   bool isLoading = false;
   bool savingAvailability = false;
+  bool savingAvatar = false;
   String? error;
 
   Future<void> load() async {
@@ -41,6 +42,28 @@ class ProfileProvider extends ChangeNotifier {
       error = 'Could not update availability.';
     } finally {
       savingAvailability = false;
+      notifyListeners();
+    }
+  }
+
+  /// Uploads a new avatar from [photoPath] and refreshes the profile.
+  /// Returns true on success.
+  Future<bool> uploadAvatar(String photoPath) async {
+    savingAvatar = true;
+    error = null;
+    notifyListeners();
+    try {
+      await _api.uploadAvatar(photoPath);
+      profile = await _api.getProfile();
+      return true;
+    } on ApiException catch (e) {
+      error = e.userMessage;
+      return false;
+    } catch (_) {
+      error = 'Could not update your photo.';
+      return false;
+    } finally {
+      savingAvatar = false;
       notifyListeners();
     }
   }

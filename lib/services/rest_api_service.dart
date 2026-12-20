@@ -325,6 +325,18 @@ class RestApiService implements ApiService {
     return DriverVehicle.fromJson((j as Map).cast<String, dynamic>());
   }
 
+  @override
+  Future<String> uploadAvatar(String photoPath) async {
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('driver/avatar'));
+      req.files.add(await http.MultipartFile.fromPath('photo', photoPath));
+      return req;
+    }
+    final j = await _sendRaw(build, timeout: AppConfig.uploadTimeout);
+    final url = (j is Map ? j['photo'] : null);
+    return url is String ? url : '';
+  }
+
   // ---------- plumbing ----------
 
   Order _order(Object? j) => Order.fromJson((j as Map).cast<String, dynamic>());

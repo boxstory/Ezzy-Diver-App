@@ -42,6 +42,8 @@ void main() {
     expect(find.text('Available'), findsOneWidget);
     expect(find.text('Account Information'), findsOneWidget);
     expect(find.text('My Earnings'), findsOneWidget);
+    // The avatar is a tappable "change photo" affordance.
+    expect(find.byKey(const Key('avatar_tap')), findsOneWidget);
     // The menu card is below the fold in the test viewport.
     await tester.scrollUntilVisible(find.text('Settings & Support'), 300);
     expect(find.text('Settings & Support'), findsOneWidget);

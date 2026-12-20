@@ -343,6 +343,14 @@ class EzzyApiService implements ApiService {
     return DriverVehicle.fromJson((j as Map).cast<String, dynamic>());
   }
 
+  @override
+  Future<String> uploadAvatar(String photoPath) async {
+    final j = await _sendMultipartFiles('driver/avatar/',
+        fields: const {}, files: {'photo': photoPath});
+    final url = (j is Map ? j['photo'] : null);
+    return url is String ? url : '';
+  }
+
   /// Detail endpoints may return the object bare or under a wrapper key.
   Map<String, dynamic> _unwrap(Object? j, String key) {
     if (j is Map) {
