@@ -36,6 +36,13 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
   List<String> get _methods =>
       context.read<CodReconcileProvider>().selected.length > 1 ? _methodsBulk : _methodsSingle;
 
+  /// Keeps the selected payment method valid for the current selection size,
+  /// so the chip row never shows nothing (or submits silently under cash).
+  void _onSelectionChanged(void Function() change) {
+    change();
+    if (!_methods.contains(_method)) setState(() => _method = 'cash');
+  }
+
   Future<void> _submit() async {
     final p = context.read<CodReconcileProvider>();
     // A method invalid for the current selection size falls back to cash.
@@ -102,9 +109,8 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                                     style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
                               ),
                               TextButton(
-                                onPressed: p.selected.length == p.tasks.length
-                                    ? p.clearSelection
-                                    : p.selectAll,
+                                onPressed: () => _onSelectionChanged(
+                                    p.selected.length == p.tasks.length ? p.clearSelection : p.selectAll),
                                 child: Text(
                                     p.selected.length == p.tasks.length ? 'Clear' : 'Select all'),
                               ),
@@ -124,7 +130,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                                     dense: true,
                                     controlAffinity: ListTileControlAffinity.leading,
                                     value: p.selected.contains(t.taskId),
-                                    onChanged: (_) => p.toggle(t.taskId),
+                                    onChanged: (_) => _onSelectionChanged(() => p.toggle(t.taskId)),
                                     title: Text(t.customerName ?? t.taskNumber,
                                         style: const TextStyle(
                                             fontWeight: FontWeight.w600, fontSize: 14)),

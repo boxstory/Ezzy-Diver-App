@@ -42,4 +42,29 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.text('All COD settled'), findsOneWidget);
   });
+
+  testWidgets('switching single→bulk resets the payment method to a valid one', (tester) async {
+    await tester.pumpWidget(wrap(MockApiService()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    // Select one task, then pick POS (valid only for a single submit).
+    await tester.tap(find.byType(CheckboxListTile).first);
+    await tester.pump();
+    final pos = find.widgetWithText(ChoiceChip, 'POS');
+    await tester.ensureVisible(pos);
+    await tester.pump();
+    await tester.tap(pos);
+    await tester.pump();
+
+    // Add a second task → bulk; POS is no longer offered.
+    await tester.tap(find.text('Select all'));
+    await tester.pump();
+    expect(find.widgetWithText(ChoiceChip, 'POS'), findsNothing);
+
+    // The selected method must remain truthful: CASH is now selected.
+    final cash = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'CASH'));
+    expect(cash.selected, isTrue);
+  });
 }

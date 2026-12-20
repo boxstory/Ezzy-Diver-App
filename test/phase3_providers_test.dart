@@ -49,6 +49,19 @@ void main() {
       expect(p.tasks, isEmpty);
     });
 
+    test('submitSelected refreshes the pending headline after a partial settle', () async {
+      final p = CodReconcileProvider(MockApiService());
+      await p.load();
+      expect(double.parse(p.pending!.totalPendingCod), greaterThan(300)); // 320.50 seeded
+      final first = p.tasks.first.taskId;
+      p.toggle(first);
+      await p.submitSelected();
+      // One task remains, and the headline total reflects only that task.
+      expect(p.tasks.length, 1);
+      expect(double.parse(p.pending!.totalPendingCod),
+          closeTo(double.parse(p.tasks.first.codCollectedAmount), 0.001));
+    });
+
     test('submitSelected with nothing selected is a no-op returning false', () async {
       final p = CodReconcileProvider(MockApiService());
       await p.load();

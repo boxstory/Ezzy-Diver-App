@@ -69,8 +69,11 @@ class CodReconcileProvider extends ChangeNotifier {
       lastResult = ids.length == 1
           ? await _api.submitCod(ids.first, paymentMethod: paymentMethod, notes: notes)
           : await _api.submitCodBulk(ids, paymentMethod: paymentMethod, notes: notes);
-      tasks = tasks.where((t) => !ids.contains(t.taskId)).toList();
       selected.clear();
+      // Re-fetch so the task list AND the headline total reflect the server's
+      // post-settlement state (spec: "Success → snackbar + refresh").
+      isSubmitting = false;
+      await load();
       return true;
     } on ApiException catch (e) {
       error = e.userMessage;
