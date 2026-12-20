@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
@@ -24,6 +25,17 @@ class _ScanScreenState extends State<ScanScreen> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _scanWithCamera() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _CameraScanPage(), fullscreenDialog: true),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    setState(() {
+      _controller.text = code.trim();
+      _query = code.trim();
+    });
   }
 
   Order? _lookup(OrdersProvider orders) {
@@ -92,6 +104,15 @@ class _ScanScreenState extends State<ScanScreen> {
                         }),
                       ),
                   ]),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Scan with camera'),
+                      onPressed: _scanWithCamera,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -209,4 +230,103 @@ class _OrderResult extends StatelessWidget {
           Expanded(child: Text(text, style: const TextStyle(fontSize: 13.5))),
         ]),
       );
+}
+
+/// Full-screen live camera scanner. Pops the first decoded barcode/QR value.
+class _CameraScanPage extends StatefulWidget {
+  const _CameraScanPage();
+  @override
+  State<_CameraScanPage> createState() => _CameraScanPageState();
+}
+
+class _CameraScanPageState extends State<_CameraScanPage> {
+  final _controller = MobileScannerController();
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    final code = capture.barcodes
+        .map((b) => b.rawValue)
+        .firstWhere((v) => v != null && v.trim().isNotEmpty, orElse: () => null);
+    if (code == null) return;
+    _handled = true;
+    Navigator.of(context).pop(code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Scan code'),
+        actions: [
+          IconButton(
+            tooltip: 'Torch',
+            icon: const Icon(Icons.flashlight_on),
+            onPressed: () => _controller.toggleTorch(),
+          ),
+          IconButton(
+            tooltip: 'Switch camera',
+            icon: const Icon(Icons.cameraswitch),
+            onPressed: () => _controller.switchCamera(),
+          ),
+        ],
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: _onDetect,
+            errorBuilder: (context, error, _) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.no_photography, size: 48, color: EzzyColors.grey400),
+                    const SizedBox(height: 12),
+                    Text('Camera unavailable: ${error.errorCode.name}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: EzzyColors.grey600)),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Enter code manually'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Simple viewfinder guide.
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 240,
+                height: 240,
+                decoration: BoxDecoration(
+                  border: Border.all(color: EzzyColors.gold, width: 3),
+                  borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+                ),
+              ),
+            ),
+          ),
+          const Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 40),
+              child: Text('Point the camera at the package barcode',
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
