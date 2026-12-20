@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/profile_provider.dart';
+import '../theme.dart';
+import '../widgets/fleet/fleet_widgets.dart';
+import 'help_screen.dart';
+
+/// Driver settings. The main control is availability status, which POSTs to
+/// `driver/status/`. Mirrors the PWA `driver_settings_pwa.html`.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  // value -> (label, dot color)
+  static const _choices = [
+    ('available', 'Available', EzzyColors.success),
+    ('on_delivery', 'On Delivery', EzzyColors.info),
+    ('on_break', 'On Break', EzzyColors.warning),
+    ('returning', 'Returning', EzzyColors.info),
+    ('offline', 'Offline', EzzyColors.grey400),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final p = context.read<ProfileProvider>();
+      if (p.profile == null) p.load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.watch<ProfileProvider>();
+    final current = p.profile?.availability ?? 'offline';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          FleetCard(
+            title: 'Availability Status',
+            icon: Icons.circle,
+            child: Column(children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text('Set whether you are available for new deliveries.',
+                    style: TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+              ),
+              const SizedBox(height: 12),
+              ..._choices.map((c) {
+                final selected = c.$1 == current;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
+                    onTap: p.savingAvailability || selected
+                        ? null
+                        : () => context.read<ProfileProvider>().setAvailability(c.$1),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: selected ? EzzyColors.grey50 : null,
+                        borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
+                        border: Border.all(color: selected ? EzzyColors.navy : EzzyColors.border),
+                      ),
+                      child: Row(children: [
+                        Container(width: 10, height: 10,
+                            decoration: BoxDecoration(color: c.$3, shape: BoxShape.circle)),
+                        const SizedBox(width: 12),
+                        Text(c.$2,
+                            style: TextStyle(
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                color: EzzyColors.grey900)),
+                        const Spacer(),
+                        if (selected && p.savingAvailability)
+                          const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        else if (selected)
+                          const Icon(Icons.check_circle, color: EzzyColors.navy, size: 20),
+                      ]),
+                    ),
+                  ),
+                );
+              }),
+              if (p.error != null) ...[
+                const SizedBox(height: 4),
+                Text(p.error!, style: const TextStyle(color: EzzyColors.danger, fontSize: 12)),
+              ],
+            ]),
+          ),
+          const SizedBox(height: 16),
+          FleetCard(
+            title: 'App',
+            icon: Icons.info_outline,
+            child: Column(children: [
+              _row('Version', '1.0.0'),
+              _row('Driver ID', '#${p.profile?.id ?? '-'}'),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const HelpScreen())),
+                  icon: const Icon(Icons.help_outline),
+                  label: const Text('Help & Support'),
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Text(label, style: const TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+          const Spacer(),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+        ]),
+      );
+}
