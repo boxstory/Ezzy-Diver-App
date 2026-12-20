@@ -16,6 +16,7 @@ class Transaction {
   final String codInHandAfter;
   final String walletBalanceAfter;
   final String pendingEarningsAfter;
+  final String? notes;
   final DateTime? createdAt;
 
   const Transaction({
@@ -32,6 +33,7 @@ class Transaction {
     this.codInHandAfter = '0',
     this.walletBalanceAfter = '0',
     this.pendingEarningsAfter = '0',
+    this.notes,
     this.createdAt,
   });
 
@@ -49,6 +51,7 @@ class Transaction {
         codInHandAfter: jmoney(j['cod_in_hand_after']),
         walletBalanceAfter: jmoney(j['wallet_balance_after']),
         pendingEarningsAfter: jmoney(j['pending_earnings_after']),
+        notes: jstrOrNull(j['notes']),
         createdAt: jdate(j['created_at']),
       );
 }

@@ -1,7 +1,9 @@
 import 'json_utils.dart';
+import 'transaction.dart';
 
 /// A settlement period from `GET driver/settlements/`. Money fields are
-/// display strings.
+/// display strings. The detail endpoint adds [totalDeliveryCharges],
+/// [notes] and the nested [transactions]; list items leave them empty.
 class Settlement {
   final String code;
   final String status;
@@ -15,6 +17,9 @@ class Settlement {
   final String netAmount;
   final String paymentMethod;
   final String paymentReference;
+  final String? totalDeliveryCharges;
+  final String? notes;
+  final List<Transaction> transactions;
   final DateTime? createdAt;
   final DateTime? approvedAt;
   final DateTime? paidAt;
@@ -32,6 +37,9 @@ class Settlement {
     this.netAmount = '0',
     this.paymentMethod = '',
     this.paymentReference = '',
+    this.totalDeliveryCharges,
+    this.notes,
+    this.transactions = const [],
     this.createdAt,
     this.approvedAt,
     this.paidAt,
@@ -50,6 +58,12 @@ class Settlement {
         netAmount: jmoney(j['net_amount']),
         paymentMethod: jstr(j['payment_method']),
         paymentReference: jstr(j['payment_reference']),
+        totalDeliveryCharges: jstrOrNull(j['total_delivery_charges']),
+        notes: jstrOrNull(j['notes']),
+        transactions: jlist(j['transactions'])
+            .whereType<Map>()
+            .map((e) => Transaction.fromJson(e.cast<String, dynamic>()))
+            .toList(),
         createdAt: jdate(j['created_at']),
         approvedAt: jdate(j['approved_at']),
         paidAt: jdate(j['paid_at']),

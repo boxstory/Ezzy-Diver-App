@@ -1,4 +1,6 @@
 import 'json_utils.dart';
+import 'driver_vehicle.dart';
+import 'driver_document.dart';
 
 /// Driver identity from `GET driver/profile/` (DriverSerializer). Wallet/COD
 /// numbers are NOT here — those come from the dashboard (see [DriverStats]).
@@ -17,8 +19,11 @@ class DriverProfile {
   final double rating;
   final int ratingCount;
   final DateTime? memberSince;
-  final int vehicleCount;
-  final int documentCount;
+  final List<DriverVehicle> vehicles;
+  final List<DriverDocument> documents;
+
+  int get vehicleCount => vehicles.length;
+  int get documentCount => documents.length;
 
   const DriverProfile({
     required this.id,
@@ -35,8 +40,8 @@ class DriverProfile {
     this.rating = 0.0,
     this.ratingCount = 0,
     this.memberSince,
-    this.vehicleCount = 0,
-    this.documentCount = 0,
+    this.vehicles = const [],
+    this.documents = const [],
   });
 
   factory DriverProfile.fromJson(Map<String, dynamic> j) {
@@ -61,8 +66,14 @@ class DriverProfile {
       rating: jdouble(j['driver_rating']),
       ratingCount: jint(j['driver_rating_count']),
       memberSince: jdate(j['created_at']),
-      vehicleCount: jlist(j['driver_vehicle']).length,
-      documentCount: jlist(j['driver_document']).length,
+      vehicles: jlist(j['driver_vehicle'])
+          .whereType<Map>()
+          .map((e) => DriverVehicle.fromJson(e.cast<String, dynamic>()))
+          .toList(),
+      documents: jlist(j['driver_document'])
+          .whereType<Map>()
+          .map((e) => DriverDocument.fromJson(e.cast<String, dynamic>()))
+          .toList(),
     );
   }
 }
