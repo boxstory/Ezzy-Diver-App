@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/settlement.dart';
@@ -163,7 +164,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     tone: t.amount.startsWith('-') ? FleetTone.danger : FleetTone.success,
                     title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                     subtitle: t.taskNumber != null ? '#${t.taskNumber}' : t.description,
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => TransactionDetailScreen(code: t.code))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
@@ -190,7 +191,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning,
                     title: '${s.netAmount} QR',
                     subtitle: '${s.statusDisplay} · ${s.totalDeliveries} deliveries',
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => SettlementDetailScreen(code: s.code))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       FleetBadge(s.statusDisplay,

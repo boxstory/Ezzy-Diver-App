@@ -5,6 +5,7 @@ import '../state/orders_provider.dart';
 import '../state/duty_provider.dart';
 import '../state/notifications_provider.dart';
 import '../services/push_service.dart';
+import '../widgets/motion.dart';
 import 'home_screen.dart';
 import 'tasks_screen.dart';
 import 'scan_screen.dart';
@@ -86,7 +87,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          if (i != _index) Haptics.selection();
+          setState(() => _index = i);
+        },
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(

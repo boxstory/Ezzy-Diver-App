@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import 'package:provider/provider.dart';
 import '../state/profile_provider.dart';
 import '../state/theme_provider.dart';
@@ -142,7 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const HelpScreen())),
+                      EzzyPageRoute(builder: (_) => const HelpScreen())),
                   icon: const Icon(Icons.help_outline),
                   label: const Text('Help & Support'),
                 ),

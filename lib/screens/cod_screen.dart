@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../state/home_provider.dart';
@@ -88,7 +89,7 @@ class _CodScreenState extends State<CodScreen> {
                         style: FilledButton.styleFrom(
                             backgroundColor: Colors.white, foregroundColor: EzzyColors.navy),
                         onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const CodReconcileScreen())),
+                            EzzyPageRoute(builder: (_) => const CodReconcileScreen())),
                         icon: const Icon(Icons.account_balance),
                         label: const Text('Settle COD'),
                       ),
@@ -102,7 +103,7 @@ class _CodScreenState extends State<CodScreen> {
                 icon: Icons.info_outline,
                 action: TextButton(
                   onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const EarningsScreen())),
+                      EzzyPageRoute(builder: (_) => const EarningsScreen())),
                   child: const Text('Earnings'),
                 ),
                 child: const Text(

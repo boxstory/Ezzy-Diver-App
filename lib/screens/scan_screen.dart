@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
@@ -29,7 +30,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _scanWithCamera() async {
     final code = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => const _CameraScanPage(), fullscreenDialog: true),
+      EzzyPageRoute(builder: (_) => const _CameraScanPage(), fullscreenDialog: true),
     );
     if (!mounted || code == null || code.trim().isEmpty) return;
     setState(() {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -131,7 +132,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               icon: Icons.payments, tone: FleetTone.success, title: 'My Earnings',
               subtitle: 'Wallet, transactions, settlements',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const EarningsScreen())),
+                  EzzyPageRoute(builder: (_) => const EarningsScreen())),
             ),
           ]),
         ),
@@ -147,31 +148,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
               icon: Icons.directions_car, title: 'Vehicles & Documents',
               subtitle: 'View vehicles, upload documents',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const VehiclesDocumentsScreen())),
+                  EzzyPageRoute(builder: (_) => const VehiclesDocumentsScreen())),
             ),
             Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.tune, title: 'Settings', subtitle: 'Availability, account',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsScreen())),
+                  EzzyPageRoute(builder: (_) => const SettingsScreen())),
             ),
             Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.help_outline, title: 'Help & Support', subtitle: 'FAQ, contact us',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const HelpScreen())),
+                  EzzyPageRoute(builder: (_) => const HelpScreen())),
             ),
             Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.info_outline, title: 'About', tone: FleetTone.neutral,
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AboutScreen())),
+                  EzzyPageRoute(builder: (_) => const AboutScreen())),
             ),
             Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(
               icon: Icons.gavel, title: 'Terms of Service', tone: FleetTone.neutral,
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const TermsScreen())),
+                  EzzyPageRoute(builder: (_) => const TermsScreen())),
             ),
             Divider(height: 1, color: context.ez.surfaceBorder),
             FleetListItem(

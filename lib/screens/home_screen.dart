@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import 'package:provider/provider.dart';
 import '../models/driver_stats.dart';
 import '../state/home_provider.dart';
@@ -40,7 +41,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
         actions: const [NotificationBell(), SizedBox(width: 4)],
       ),
-      body: RefreshIndicator(onRefresh: p.load, child: _body(p)),
+      body: RefreshIndicator(
+        onRefresh: () {
+          Haptics.light();
+          return p.load();
+        },
+        child: _body(p),
+      ),
     );
   }
 
@@ -60,7 +67,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ]);
     }
     final s = p.stats ?? const DriverStats();
-    return SingleChildScrollView(
+    return FadeInUp(
+      child: SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -101,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
         InkWell(
           borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
           onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const HubBatchesScreen())),
+              EzzyPageRoute(builder: (_) => const HubBatchesScreen())),
           child: FleetCard(
             child: Row(children: [
               const FleetIconChip(Icons.warehouse, tone: FleetTone.info),
@@ -125,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: Icons.history,
           action: TextButton(
             onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const EarningsScreen())),
+                EzzyPageRoute(builder: (_) => const EarningsScreen())),
             child: const Text('Earnings'),
           ),
           child: p.recent.isEmpty
@@ -156,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 24),
         ],
       ),
+    ),
     );
   }
 

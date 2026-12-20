@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
@@ -102,7 +103,7 @@ class HelpScreen extends StatelessWidget {
             child: FleetListItem(
               icon: Icons.payments, tone: FleetTone.success, title: 'My Earnings',
               onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const EarningsScreen())),
+                  EzzyPageRoute(builder: (_) => const EarningsScreen())),
             ),
           ),
           const SizedBox(height: 24),

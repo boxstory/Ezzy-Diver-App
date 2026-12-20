@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/hub_batch.dart';
@@ -82,7 +83,7 @@ class _BatchCard extends StatelessWidget {
     final chip = statusChip(b.status);
     return InkWell(
       borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+      onTap: () => Navigator.of(context).push(EzzyPageRoute(
         builder: (_) => ChangeNotifierProvider.value(
           value: provider,
           child: HubBatchDetailScreen(id: b.id),
