@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
@@ -57,7 +58,7 @@ class TasksScreen extends StatelessWidget {
 
   Widget _bodyOrStatus(BuildContext context, OrdersProvider ordersP) {
     if (ordersP.isLoading && ordersP.orders.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const SkeletonPage();
     }
     if (ordersP.error != null && ordersP.orders.isEmpty) {
       return Center(

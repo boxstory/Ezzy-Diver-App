@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
+import '../widgets/skeleton.dart';
 import 'earnings_screen.dart';
 import 'hub_batches_screen.dart';
 
@@ -45,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _body(HomeProvider p) {
     if (p.isLoading && p.stats == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const SkeletonPage(cards: 3);
     }
     if (p.error != null && p.stats == null) {
       return ListView(children: [

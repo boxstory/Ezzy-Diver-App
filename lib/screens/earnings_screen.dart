@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/settlement.dart';
 import '../models/transaction.dart';
@@ -39,7 +40,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     TextButton(onPressed: p.load, child: const Text('Retry')),
                   ]),
                 )
-              : const Center(child: CircularProgressIndicator()))
+              : const SkeletonPage())
           : RefreshIndicator(
                   onRefresh: p.load,
                   child: ListView(

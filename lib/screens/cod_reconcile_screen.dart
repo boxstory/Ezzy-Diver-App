@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../state/cod_reconcile_provider.dart';
@@ -69,7 +70,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
     return Scaffold(
       appBar: AppBar(title: const Text('Settle COD')),
       body: p.isLoading && p.tasks.isEmpty
-          ? const Center(child: CircularProgressIndicator())
+          ? const SkeletonPage()
           : p.error != null && p.tasks.isEmpty
               ? FleetEmpty(
                   icon: Icons.error_outline,

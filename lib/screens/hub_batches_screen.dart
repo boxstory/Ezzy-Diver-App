@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/hub_batch.dart';
 import '../services/api_service.dart';
@@ -41,7 +42,7 @@ class _HubBatchesView extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Hub Pickups')),
       body: p.isLoading && p.batches.isEmpty
-          ? const Center(child: CircularProgressIndicator())
+          ? const SkeletonPage()
           : p.error != null && p.batches.isEmpty
               ? FleetEmpty(
                   icon: Icons.error_outline,

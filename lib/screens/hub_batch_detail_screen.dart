@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/hub_batch.dart';
 import '../services/api_exception.dart';
@@ -75,7 +76,7 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
         future: _future,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const SkeletonPage(cards: 2);
           }
           if (snap.hasError) {
             return FleetEmpty(

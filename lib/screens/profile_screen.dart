@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/driver_profile.dart';
@@ -87,7 +88,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _body(ProfileProvider p) {
     if (p.isLoading && p.profile == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const SkeletonPage();
     }
     if (p.error != null && p.profile == null) {
       return ListView(children: [

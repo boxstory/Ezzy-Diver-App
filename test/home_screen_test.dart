@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/state/home_provider.dart';
 import 'package:ezzy_delivery/state/notifications_provider.dart';
+import 'package:ezzy_delivery/widgets/skeleton.dart';
 import 'package:ezzy_delivery/screens/home_screen.dart';
 
 void main() {
@@ -18,11 +19,16 @@ void main() {
         child: const MaterialApp(home: HomeScreen()),
       ),
     );
-    // Spinner while loading.
+    // Shimmer skeletons while loading (not a bare spinner).
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    // Resolve the mock delays (two chained GETs + transactions) deterministically.
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(find.byType(EzzySkeleton), findsWidgets);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    // Resolve the mock delays (two chained GETs + transactions). pumpAndSettle
+    // cannot be used while the skeleton shimmer repeats, so drain with timed pumps.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
 
     expect(find.text('COD In-Hand'), findsOneWidget);
     expect(find.text('Wallet Available'), findsOneWidget);

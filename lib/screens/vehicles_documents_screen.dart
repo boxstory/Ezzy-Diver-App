@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/driver_profile.dart';
@@ -105,7 +106,7 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
                   text: p.error,
                   action: FilledButton(onPressed: p.load, child: const Text('Retry')),
                 )
-              : const Center(child: CircularProgressIndicator()))
+              : const SkeletonPage())
           : RefreshIndicator(
               onRefresh: p.load,
               child: ListView(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../models/app_notification.dart';
 import '../state/notifications_provider.dart';
@@ -76,7 +77,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
           Expanded(
             child: p.isLoading && p.items.isEmpty
-                ? const Center(child: CircularProgressIndicator())
+                ? const SkeletonPage()
                 : p.error != null && p.items.isEmpty
                     ? Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
