@@ -5,6 +5,8 @@ import '../models/transaction.dart';
 import '../state/earnings_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
+import 'transaction_detail_screen.dart';
+import 'settlement_detail_screen.dart';
 
 /// Earnings page (pushed from Profile): wallet summary, period filter,
 /// breakdown, transactions and settlements. Native port of the PWA earnings.
@@ -160,6 +162,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     tone: t.amount.startsWith('-') ? FleetTone.danger : FleetTone.success,
                     title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                     subtitle: t.taskNumber != null ? '#${t.taskNumber}' : t.description,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => TransactionDetailScreen(code: t.code))),
                     trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
                         style: TextStyle(
                             fontWeight: FontWeight.w700,
@@ -182,6 +186,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning,
                     title: '${s.netAmount} QR',
                     subtitle: '${s.statusDisplay} · ${s.totalDeliveries} deliveries',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => SettlementDetailScreen(code: s.code))),
                     trailing: FleetBadge(s.statusDisplay,
                         tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning),
                   ),
