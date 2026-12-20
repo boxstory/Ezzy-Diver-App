@@ -8,6 +8,7 @@ import '../config.dart';
 import '../models/order.dart';
 import '../models/task_mapper.dart';
 import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
 import '../models/transaction.dart';
 import '../models/settlement.dart';
 import '../models/driver_stats.dart';
@@ -305,6 +306,43 @@ class EzzyApiService implements ApiService {
     return action is String && action.isNotEmpty ? action : 'created';
   }
 
+  @override
+  Future<DriverVehicle> addVehicle({
+    required String vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String vehicleStatus = 'active',
+  }) async {
+    final j = await _send('POST', 'driver/vehicles/', body: {
+      'vehicle_type': vehicleType,
+      if (vehicleNo != null) 'vehicle_no': vehicleNo,
+      if (vehicleModel != null) 'vehicle_model': vehicleModel,
+      if (vehicleColor != null) 'vehicle_color': vehicleColor,
+      'vehicle_status': vehicleStatus,
+    });
+    return DriverVehicle.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<DriverVehicle> updateVehicle(
+    int id, {
+    String? vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String? vehicleStatus,
+  }) async {
+    final j = await _send('PATCH', 'driver/vehicles/$id/', body: {
+      if (vehicleType != null) 'vehicle_type': vehicleType,
+      if (vehicleNo != null) 'vehicle_no': vehicleNo,
+      if (vehicleModel != null) 'vehicle_model': vehicleModel,
+      if (vehicleColor != null) 'vehicle_color': vehicleColor,
+      if (vehicleStatus != null) 'vehicle_status': vehicleStatus,
+    });
+    return DriverVehicle.fromJson((j as Map).cast<String, dynamic>());
+  }
+
   /// Detail endpoints may return the object bare or under a wrapper key.
   Map<String, dynamic> _unwrap(Object? j, String key) {
     if (j is Map) {
@@ -360,6 +398,11 @@ class EzzyApiService implements ApiService {
     try {
       if (method == 'GET') {
         res = await _client.get(uri, headers: headers).timeout(AppConfig.requestTimeout);
+      } else if (method == 'PATCH') {
+        headers['Content-Type'] = 'application/json';
+        res = await _client
+            .patch(uri, headers: headers, body: body == null ? null : jsonEncode(body))
+            .timeout(AppConfig.requestTimeout);
       } else {
         headers['Content-Type'] = 'application/json';
         res = await _client

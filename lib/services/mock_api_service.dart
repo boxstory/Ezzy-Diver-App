@@ -1,6 +1,7 @@
 import 'dart:io';
 import '../models/order.dart';
 import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
 import '../models/transaction.dart';
 import '../models/settlement.dart';
 import '../models/driver_stats.dart';
@@ -201,6 +202,16 @@ class MockApiService implements ApiService {
     return n;
   }
 
+  // Mutable so addVehicle/updateVehicle reflect in subsequent getProfile calls.
+  final List<Map<String, dynamic>> _vehicles = [
+    {
+      'id': 1, 'vehicle_type': 'Motorcycle', 'vehicle_no': 'QA-12345',
+      'vehicle_model': 'Honda PCX', 'vehicle_color': 'Red',
+      'vehicle_status': 'active', 'vehicle_date': '2026-01-10',
+    },
+  ];
+  int _nextVehicleId = 2;
+
   @override
   Future<DriverProfile> getProfile() async {
     await _delay(300);
@@ -209,13 +220,7 @@ class MockApiService implements ApiService {
       'driver_rating': 4.7, 'driver_rating_count': 28, 'driver_status': 'active',
       'driver_availability': _availability, 'created_at': '2026-01-10T08:00:00Z',
       'profile': {'first_name': 'Alex', 'last_name': 'Ray', 'email': 'driver@3pl.com'},
-      'driver_vehicle': [
-        {
-          'id': 1, 'vehicle_type': 'Motorcycle', 'vehicle_no': 'QA-12345',
-          'vehicle_model': 'Honda PCX', 'vehicle_color': 'Red',
-          'vehicle_status': 'active', 'vehicle_date': '2026-01-10',
-        },
-      ],
+      'driver_vehicle': _vehicles.map((v) => Map<String, dynamic>.from(v)).toList(),
       'driver_document': [
         {
           'id': 1, 'document_type': 'QID', 'document_no': '28912345678',
@@ -414,6 +419,48 @@ class MockApiService implements ApiService {
   }) async {
     await _delay(500);
     return 'created';
+  }
+
+  @override
+  Future<DriverVehicle> addVehicle({
+    required String vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String vehicleStatus = 'active',
+  }) async {
+    await _delay(400);
+    final row = <String, dynamic>{
+      'id': _nextVehicleId++,
+      'vehicle_type': vehicleType,
+      if (vehicleNo != null) 'vehicle_no': vehicleNo,
+      if (vehicleModel != null) 'vehicle_model': vehicleModel,
+      if (vehicleColor != null) 'vehicle_color': vehicleColor,
+      'vehicle_status': vehicleStatus,
+    };
+    _vehicles.add(row);
+    return DriverVehicle.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  @override
+  Future<DriverVehicle> updateVehicle(
+    int id, {
+    String? vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String? vehicleStatus,
+  }) async {
+    await _delay(400);
+    final i = _vehicles.indexWhere((v) => v['id'] == id);
+    if (i == -1) throw const ApiException(ApiErrorKind.notFound, 'Vehicle not found');
+    final row = _vehicles[i];
+    if (vehicleType != null) row['vehicle_type'] = vehicleType;
+    if (vehicleNo != null) row['vehicle_no'] = vehicleNo;
+    if (vehicleModel != null) row['vehicle_model'] = vehicleModel;
+    if (vehicleColor != null) row['vehicle_color'] = vehicleColor;
+    if (vehicleStatus != null) row['vehicle_status'] = vehicleStatus;
+    return DriverVehicle.fromJson(Map<String, dynamic>.from(row));
   }
 
   static List<AppNotification> _seedNotifs() {

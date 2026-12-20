@@ -1,6 +1,7 @@
 import 'dart:io';
 import '../models/order.dart';
 import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
 import '../models/transaction.dart';
 import '../models/settlement.dart';
 import '../models/driver_stats.dart';
@@ -121,6 +122,27 @@ abstract class ApiService {
     String? expiry,
     String? frontPath,
     String? backPath,
+  });
+
+  /// Registers a new vehicle for the signed-in driver; returns the created
+  /// vehicle. [vehicleType] is one of the backend's VEHICLE_CHOICES values.
+  Future<DriverVehicle> addVehicle({
+    required String vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String vehicleStatus = 'active',
+  });
+
+  /// Updates one of the driver's own vehicles by [id]; returns the updated
+  /// vehicle. Only the given fields change.
+  Future<DriverVehicle> updateVehicle(
+    int id, {
+    String? vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String? vehicleStatus,
   });
 }
 

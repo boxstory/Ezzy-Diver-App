@@ -30,6 +30,34 @@ void main() {
     expect(find.text('Driving License'), findsWidgets);
   });
 
+  testWidgets('adding a vehicle shows it in the list after save', (tester) async {
+    await tester.pumpWidget(wrap(MockApiService()));
+    await settle(tester);
+
+    final add = find.widgetWithText(OutlinedButton, 'Add vehicle');
+    await tester.ensureVisible(add);
+    await tester.pump();
+    await tester.tap(add);
+    await tester.pump(); // open the sheet
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.enterText(find.byKey(const Key('vehicle_no')), 'QA-ADD-1');
+    await tester.pump();
+
+    final save = find.widgetWithText(FilledButton, 'Save vehicle');
+    await tester.ensureVisible(save);
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500)); // add resolves
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400)); // profile reload
+    await tester.pump();
+
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.textContaining('QA-ADD-1'), findsWidgets); // now in the vehicle list
+  });
+
   testWidgets('submitting the upload form shows a success snackbar', (tester) async {
     await tester.pumpWidget(wrap(MockApiService()));
     await settle(tester);

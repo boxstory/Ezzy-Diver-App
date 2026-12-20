@@ -3,6 +3,7 @@ import '../widgets/skeleton.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
 import '../services/api_service.dart';
 import '../state/profile_provider.dart';
 import '../theme.dart';
@@ -10,6 +11,20 @@ import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 
 const _docTypes = ['QID', 'Driving License', 'Passport', 'National Identification'];
+
+/// Vehicle type keys the backend accepts (fleet.models.VEHICLE_CHOICES),
+/// paired with a human label for the dropdown.
+const _vehicleTypes = <(String, String)>[
+  ('bike', 'Bike'),
+  ('car', 'Car'),
+  ('van', 'Van'),
+  ('pickup', 'Pickup'),
+  ('pickup3ton', 'Pickup 3Ton'),
+  ('pickup_big', 'Pickup Big Items'),
+];
+
+String _vehicleTypeLabel(String key) =>
+    _vehicleTypes.firstWhere((e) => e.$1 == key, orElse: () => (key, key)).$2;
 
 /// Badge for a document's expiry: "Expired" (past) or "Expiring" (within 30
 /// days). Returns null when there is no expiry or it is comfortably in future.
@@ -127,26 +142,85 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
   Widget _vehicles(DriverProfile d) => FleetCard(
         title: 'Vehicles',
         icon: Icons.directions_car,
-        child: d.vehicles.isEmpty
-            ? const Padding(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (d.vehicles.isEmpty)
+              const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text('No vehicles on file.', style: TextStyle(color: EzzyColors.grey500)))
-            : Column(children: [
-                for (final v in d.vehicles)
-                  FleetListItem(
-                    icon: Icons.two_wheeler,
-                    title: v.vehicleType.isEmpty ? 'Vehicle' : v.vehicleType,
-                    subtitle: [v.vehicleNo, v.vehicleModel, v.vehicleColor]
-                        .whereType<String>()
-                        .where((e) => e.isNotEmpty)
-                        .join(' · '),
-                    trailing: FleetBadge(
-                      v.vehicleStatus.isEmpty ? '—' : v.vehicleStatus,
-                      tone: v.vehicleStatus == 'active' ? FleetTone.success : FleetTone.neutral,
-                    ),
+            else
+              for (final v in d.vehicles)
+                FleetListItem(
+                  icon: Icons.two_wheeler,
+                  title: v.vehicleType.isEmpty ? 'Vehicle' : _vehicleTypeLabel(v.vehicleType),
+                  subtitle: [v.vehicleNo, v.vehicleModel, v.vehicleColor]
+                      .whereType<String>()
+                      .where((e) => e.isNotEmpty)
+                      .join(' · '),
+                  onTap: () => _openVehicleSheet(existing: v),
+                  trailing: FleetBadge(
+                    v.vehicleStatus.isEmpty ? '—' : v.vehicleStatus,
+                    tone: v.vehicleStatus == 'active' ? FleetTone.success : FleetTone.neutral,
                   ),
-              ]),
+                ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _submitting ? null : () => _openVehicleSheet(),
+                icon: const Icon(Icons.add),
+                label: const Text('Add vehicle'),
+              ),
+            ),
+          ],
+        ),
       );
+
+  Future<void> _openVehicleSheet({DriverVehicle? existing}) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _VehicleSheet(
+        existing: existing,
+        onSubmit: (type, no, model, color, status) =>
+            _saveVehicle(existing, type, no, model, color, status),
+      ),
+    );
+  }
+
+  Future<void> _saveVehicle(DriverVehicle? existing, String type, String? no,
+      String? model, String? color, String status) async {
+    final api = context.read<ApiService>();
+    final profile = context.read<ProfileProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (existing == null) {
+        await api.addVehicle(
+          vehicleType: type,
+          vehicleNo: no,
+          vehicleModel: model,
+          vehicleColor: color,
+          vehicleStatus: status,
+        );
+      } else {
+        await api.updateVehicle(
+          existing.id,
+          vehicleType: type,
+          vehicleNo: no,
+          vehicleModel: model,
+          vehicleColor: color,
+          vehicleStatus: status,
+        );
+      }
+      await profile.load();
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+          content: Text(existing == null ? 'Vehicle added' : 'Vehicle updated')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not save the vehicle.')));
+    }
+  }
 
   Widget _documents(DriverProfile d) => FleetCard(
         title: 'Documents',
@@ -229,4 +303,136 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
           ],
         ),
       );
+}
+
+/// Bottom-sheet form to add or edit one vehicle. Reports the entered values to
+/// [onSubmit] (which performs the API call + reload) and then closes itself.
+class _VehicleSheet extends StatefulWidget {
+  const _VehicleSheet({required this.onSubmit, this.existing});
+  final DriverVehicle? existing;
+  final Future<void> Function(
+      String type, String? no, String? model, String? color, String status) onSubmit;
+
+  @override
+  State<_VehicleSheet> createState() => _VehicleSheetState();
+}
+
+class _VehicleSheetState extends State<_VehicleSheet> {
+  late String _type;
+  late String _status;
+  late final TextEditingController _noCtrl;
+  late final TextEditingController _modelCtrl;
+  late final TextEditingController _colorCtrl;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    _type = (e != null && _vehicleTypes.any((t) => t.$1 == e.vehicleType))
+        ? e.vehicleType
+        : _vehicleTypes.first.$1;
+    _status = e?.vehicleStatus == 'inactive' ? 'inactive' : 'active';
+    _noCtrl = TextEditingController(text: e?.vehicleNo ?? '');
+    _modelCtrl = TextEditingController(text: e?.vehicleModel ?? '');
+    _colorCtrl = TextEditingController(text: e?.vehicleColor ?? '');
+  }
+
+  @override
+  void dispose() {
+    _noCtrl.dispose();
+    _modelCtrl.dispose();
+    _colorCtrl.dispose();
+    super.dispose();
+  }
+
+  String? _trimOrNull(TextEditingController c) {
+    final v = c.text.trim();
+    return v.isEmpty ? null : v;
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final navigator = Navigator.of(context);
+    await widget.onSubmit(
+      _type,
+      _trimOrNull(_noCtrl),
+      _trimOrNull(_modelCtrl),
+      _trimOrNull(_colorCtrl),
+      _status,
+    );
+    if (mounted) navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.existing != null;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 16,
+        right: 16,
+        top: 16,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(editing ? 'Edit vehicle' : 'Add vehicle',
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<String>(
+              initialValue: _type,
+              decoration: const InputDecoration(labelText: 'Type'),
+              items: [
+                for (final t in _vehicleTypes) DropdownMenuItem(value: t.$1, child: Text(t.$2)),
+              ],
+              onChanged: (v) => setState(() => _type = v ?? _type),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('vehicle_no'),
+              controller: _noCtrl,
+              decoration: const InputDecoration(labelText: 'Plate number (optional)'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('vehicle_model'),
+              controller: _modelCtrl,
+              decoration: const InputDecoration(labelText: 'Model (optional)'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('vehicle_color'),
+              controller: _colorCtrl,
+              decoration: const InputDecoration(labelText: 'Color (optional)'),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _status,
+              decoration: const InputDecoration(labelText: 'Status'),
+              items: const [
+                DropdownMenuItem(value: 'active', child: Text('Active')),
+                DropdownMenuItem(value: 'inactive', child: Text('Inactive')),
+              ],
+              onChanged: (v) => setState(() => _status = v ?? _status),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _busy ? null : _save,
+                icon: _busy
+                    ? const SizedBox(
+                        width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.save),
+                label: const Text('Save vehicle'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

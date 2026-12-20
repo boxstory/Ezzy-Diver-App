@@ -248,4 +248,48 @@ void main() {
       throwsA(predicate((e) => e is ApiException && e.kind == ApiErrorKind.validation)),
     );
   });
+
+  test('addVehicle POSTs to driver/vehicles/ and parses the created vehicle', () async {
+    late http.Request req;
+    final client = MockClient((r) async {
+      req = r;
+      return http.Response(
+          jsonEncode({
+            'id': 5, 'vehicle_type': 'Car', 'vehicle_no': 'QA-900',
+            'vehicle_model': 'Corolla', 'vehicle_color': 'White', 'vehicle_status': 'active',
+          }),
+          201);
+    });
+    final v = await make(client, await authedSession()).addVehicle(
+      vehicleType: 'Car', vehicleNo: 'QA-900', vehicleModel: 'Corolla', vehicleColor: 'White',
+    );
+    expect(req.method, 'POST');
+    expect(req.url.toString(), '${base}driver/vehicles/');
+    expect(req.headers['Authorization'], 'Token abc');
+    expect(jsonDecode(req.body), {
+      'vehicle_type': 'Car', 'vehicle_no': 'QA-900',
+      'vehicle_model': 'Corolla', 'vehicle_color': 'White', 'vehicle_status': 'active',
+    });
+    expect(v.id, 5);
+    expect(v.vehicleType, 'Car');
+  });
+
+  test('updateVehicle PATCHes driver/vehicles/<id>/ with only the given fields', () async {
+    late http.Request req;
+    final client = MockClient((r) async {
+      req = r;
+      return http.Response(
+          jsonEncode({
+            'id': 5, 'vehicle_type': 'Car', 'vehicle_no': 'QA-901', 'vehicle_status': 'inactive',
+          }),
+          200);
+    });
+    final v = await make(client, await authedSession())
+        .updateVehicle(5, vehicleNo: 'QA-901', vehicleStatus: 'inactive');
+    expect(req.method, 'PATCH');
+    expect(req.url.toString(), '${base}driver/vehicles/5/');
+    expect(jsonDecode(req.body), {'vehicle_no': 'QA-901', 'vehicle_status': 'inactive'});
+    expect(v.vehicleNo, 'QA-901');
+    expect(v.vehicleStatus, 'inactive');
+  });
 }

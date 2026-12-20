@@ -32,4 +32,30 @@ void main() {
     final updated = await api.setAvailability('on_break');
     expect(updated.availability, 'on_break');
   });
+
+  test('mock addVehicle appends a vehicle that getProfile then reflects', () async {
+    final local = MockApiService();
+    final before = (await local.getProfile()).vehicles.length;
+    final v = await local.addVehicle(
+      vehicleType: 'Car', vehicleNo: 'QA-777', vehicleModel: 'Civic', vehicleColor: 'Blue');
+    expect(v.id, greaterThan(0));
+    expect(v.vehicleType, 'Car');
+    final after = await local.getProfile();
+    expect(after.vehicles.length, before + 1);
+    expect(after.vehicles.any((x) => x.vehicleNo == 'QA-777'), isTrue);
+  });
+
+  test('mock updateVehicle changes the matching vehicle in place', () async {
+    final local = MockApiService();
+    final existing = (await local.getProfile()).vehicles.first;
+    final updated = await local.updateVehicle(existing.id,
+        vehicleColor: 'Black', vehicleStatus: 'inactive');
+    expect(updated.vehicleColor, 'Black');
+    expect(updated.vehicleStatus, 'inactive');
+    final reread = (await local.getProfile())
+        .vehicles
+        .firstWhere((x) => x.id == existing.id);
+    expect(reread.vehicleColor, 'Black');
+    expect(reread.vehicleStatus, 'inactive');
+  });
 }
