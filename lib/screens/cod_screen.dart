@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
+import 'cod_reconcile_screen.dart';
 import 'earnings_screen.dart';
 
 /// COD (cash-on-delivery) reconciliation tab. Mirrors the PWA COD page:
@@ -80,6 +81,18 @@ class _CodScreenState extends State<CodScreen> {
                     const SizedBox(height: 6),
                     const Text('Cash collected and not yet settled with the office.',
                         style: TextStyle(color: Colors.white70, fontSize: 12.5)),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white, foregroundColor: EzzyColors.navy),
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const CodReconcileScreen())),
+                        icon: const Icon(Icons.account_balance),
+                        label: const Text('Settle COD'),
+                      ),
+                    ),
                   ],
                 ),
               ),
