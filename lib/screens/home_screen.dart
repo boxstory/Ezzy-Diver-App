@@ -168,11 +168,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _mini(String value, String label) => Column(children: [
-        Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: context.ez.textStrong)),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
-      ]);
+  Widget _mini(String value, String label) => MergeSemantics(
+        child: Column(children: [
+          Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: context.ez.textStrong)),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
+        ]),
+      );
 
   Widget _wallet(DriverStats s) => FleetWalletCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -190,10 +192,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       );
 
-  Widget _heroStat(String label, String value) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-        const SizedBox(height: 4),
-        Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-      ]);
+  Widget _heroStat(String label, String value) => MergeSemantics(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+          const SizedBox(height: 4),
+          Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+        ]),
+      );
 }

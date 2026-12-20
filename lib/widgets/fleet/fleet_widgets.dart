@@ -96,16 +96,19 @@ class FleetStatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ez = context.ez;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FleetIconChip(icon, tone: tone, size: 36),
-        const SizedBox(height: 10),
-        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ez.textStrong)),
-        const SizedBox(height: 2),
-        Text(label, style: TextStyle(fontSize: 12, color: ez.textMuted)),
-      ],
+    // Merge so a screen reader announces "<value> <label>" as one unit.
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FleetIconChip(icon, tone: tone, size: 36),
+          const SizedBox(height: 10),
+          Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ez.textStrong)),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(fontSize: 12, color: ez.textMuted)),
+        ],
+      ),
     );
   }
 }
