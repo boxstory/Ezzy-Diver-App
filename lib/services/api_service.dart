@@ -5,6 +5,9 @@ import '../models/transaction.dart';
 import '../models/settlement.dart';
 import '../models/driver_stats.dart';
 import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 
 /// The contract between the app and any backend. See docs/API.md.
 ///
@@ -76,6 +79,49 @@ abstract class ApiService {
   /// Sets driver availability (offline/available/on_delivery/on_break/returning)
   /// and returns the refreshed profile.
   Future<DriverProfile> setAvailability(String availability);
+
+  // ---------- Phase 3: COD reconcile / detail / hub batches / documents ----------
+
+  /// Pending (collected-but-not-submitted) COD, with per-task breakdown.
+  Future<CodPending> getPendingCod();
+
+  /// Submits one task's collected COD to the office. Amount is decided by the
+  /// server, never sent by the client.
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes});
+
+  /// Submits several tasks' COD in one settlement. [paymentMethod] excludes
+  /// `pos` (bank/atm/fawran/cash only).
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes});
+
+  /// A single transaction with its detail-only [Transaction.notes].
+  Future<Transaction> getTransaction(String code);
+
+  /// A single settlement with its breakdown and nested transactions.
+  Future<Settlement> getSettlement(String code);
+
+  /// Hub pickup batches assigned to the driver.
+  Future<List<HubBatch>> getHubBatches();
+
+  /// One hub batch with its orders and notes.
+  Future<HubBatch> getHubBatch(int id);
+
+  /// Accepts an assigned hub batch (no-op body; only when status==assigned).
+  Future<void> acceptHubBatch(int id);
+
+  /// Advances a hub batch to the next [status]; returns the server's new status.
+  Future<String> updateHubBatchStatus(int id, String status);
+
+  /// Uploads (or updates) a driver document via multipart; returns the server's
+  /// `action` (created|updated).
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  });
 }
 
 class LocationPing {

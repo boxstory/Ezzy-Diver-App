@@ -11,6 +11,9 @@ import '../models/transaction.dart';
 import '../models/settlement.dart';
 import '../models/driver_stats.dart';
 import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -197,6 +200,91 @@ class RestApiService implements ApiService {
   Future<DriverProfile> setAvailability(String availability) async {
     await _send('POST', 'driver/status', body: {'availability': availability});
     return getProfile();
+  }
+
+  // ---------- Phase 3 (generic REST shapes) ----------
+
+  @override
+  Future<CodPending> getPendingCod() async =>
+      CodPending.fromJson((await _send('GET', 'driver/cod/pending') as Map).cast<String, dynamic>());
+
+  @override
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes}) async {
+    final j = await _send('POST', 'driver/cod/submit', body: {
+      'task_id': taskId,
+      'payment_method': paymentMethod,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.single((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes}) async {
+    final j = await _send('POST', 'driver/cod/submit-bulk', body: {
+      'task_ids': taskIds,
+      'payment_method': paymentMethod,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.bulk((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<Transaction> getTransaction(String code) async => Transaction.fromJson(
+      (await _send('GET', 'driver/transactions/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>());
+
+  @override
+  Future<Settlement> getSettlement(String code) async => Settlement.fromJson(
+      (await _send('GET', 'driver/settlements/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>());
+
+  @override
+  Future<List<HubBatch>> getHubBatches() async {
+    final j = await _send('GET', 'driver/hub-batches');
+    final raw = j is List ? j : (j is Map && j['batches'] is List ? j['batches'] as List : const []);
+    return raw.map((e) => HubBatch.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<HubBatch> getHubBatch(int id) async =>
+      HubBatch.fromJson((await _send('GET', 'driver/hub-batches/$id') as Map).cast<String, dynamic>());
+
+  @override
+  Future<void> acceptHubBatch(int id) async {
+    await _send('POST', 'driver/hub-batches/$id/accept', body: const {});
+  }
+
+  @override
+  Future<String> updateHubBatchStatus(int id, String status) async {
+    final j = await _send('POST', 'driver/hub-batches/$id/status', body: {'status': status});
+    final s = (j is Map ? j['status'] : null);
+    return s is String && s.isNotEmpty ? s : status;
+  }
+
+  @override
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  }) async {
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('driver/documents/upload'));
+      req.fields['document_type'] = documentType;
+      req.fields['document_no'] = documentNo;
+      if (expiry != null && expiry.isNotEmpty) req.fields['document_expiry_date'] = expiry;
+      if (frontPath != null && frontPath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('document_file', frontPath));
+      }
+      if (backPath != null && backPath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('document_file_back', backPath));
+      }
+      return req;
+    }
+    final j = await _sendRaw(build, timeout: AppConfig.uploadTimeout);
+    final action = (j is Map ? j['action'] : null);
+    return action is String && action.isNotEmpty ? action : 'created';
   }
 
   // ---------- plumbing ----------

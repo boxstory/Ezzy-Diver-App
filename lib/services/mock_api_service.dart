@@ -5,6 +5,9 @@ import '../models/transaction.dart';
 import '../models/settlement.dart';
 import '../models/driver_stats.dart';
 import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 
@@ -206,7 +209,23 @@ class MockApiService implements ApiService {
       'driver_rating': 4.7, 'driver_rating_count': 28, 'driver_status': 'active',
       'driver_availability': _availability, 'created_at': '2026-01-10T08:00:00Z',
       'profile': {'first_name': 'Alex', 'last_name': 'Ray', 'email': 'driver@3pl.com'},
-      'driver_vehicle': [{'id': 1}], 'driver_document': [{'id': 1}, {'id': 2}],
+      'driver_vehicle': [
+        {
+          'id': 1, 'vehicle_type': 'Motorcycle', 'vehicle_no': 'QA-12345',
+          'vehicle_model': 'Honda PCX', 'vehicle_color': 'Red',
+          'vehicle_status': 'active', 'vehicle_date': '2026-01-10',
+        },
+      ],
+      'driver_document': [
+        {
+          'id': 1, 'document_type': 'QID', 'document_no': '28912345678',
+          'document_issued_from': 'Qatar', 'document_expiry_date': '2027-06-30',
+        },
+        {
+          'id': 2, 'document_type': 'Driving License', 'document_no': 'DL-99887',
+          'document_issued_from': 'Qatar', 'document_expiry_date': '2028-03-15',
+        },
+      ],
     });
   }
 
@@ -215,6 +234,186 @@ class MockApiService implements ApiService {
     await _delay(200);
     _availability = availability;
     return getProfile();
+  }
+
+  // ---------- Phase 3 demo data ----------
+
+  final List<Map<String, dynamic>> _pendingCod = [
+    {
+      'task_id': 7, 'task_number': 'T7', 'order_number': 'ORD-007',
+      'customer_name': 'Michael Davis', 'cod_collected_amount': '120.00',
+      'cod_collected_at': '2026-12-20T08:10:00Z',
+    },
+    {
+      'task_id': 9, 'task_number': 'T9', 'order_number': 'ORD-009',
+      'customer_name': 'Sara Hassan', 'cod_collected_amount': '200.50',
+      'cod_collected_at': '2026-12-20T09:25:00Z',
+    },
+  ];
+
+  final List<Map<String, dynamic>> _hubBatches = [
+    {
+      'id': 1, 'batch_number': 'HB-2026-001', 'status': 'assigned', 'order_count': 3,
+      'driver_earnings': '45.00', 'pickup_location_title': 'Souq Waqif Hub',
+      'hub_warehouse_name': 'Central Warehouse', 'hub_warehouse_address': 'Industrial Area, Doha',
+      'notes': 'Fragile parcels on top shelf.',
+      'orders': [
+        {'order_number': 'ORD-101', 'customer_name': 'Ahmed Ali', 'customer_address': 'West Bay, Doha', 'cod_amount': 150},
+        {'order_number': 'ORD-102', 'customer_name': 'Layla Noor', 'customer_address': 'Al Sadd, Doha', 'cod_amount': 0},
+        {'order_number': 'ORD-103', 'customer_name': 'Omar Yousef', 'customer_address': 'Lusail', 'cod_amount': 90},
+      ],
+    },
+    {
+      'id': 2, 'batch_number': 'HB-2026-002', 'status': 'accepted', 'order_count': 2,
+      'driver_earnings': '30.00', 'pickup_location_title': 'Airport Hub',
+      'hub_warehouse_name': 'East Depot', 'hub_warehouse_address': 'Ras Bufontas',
+      'notes': '',
+      'orders': [
+        {'order_number': 'ORD-201', 'customer_name': 'Noor Khan', 'customer_address': 'Msheireb', 'cod_amount': 0},
+        {'order_number': 'ORD-202', 'customer_name': 'Fatima Said', 'customer_address': 'Al Wakrah', 'cod_amount': 75},
+      ],
+    },
+  ];
+
+  static const _hubFlow = ['assigned', 'accepted', 'in_progress', 'arrived', 'collected', 'at_hub'];
+
+  String _totalPendingCod() {
+    final sum = _pendingCod.fold<double>(
+        0, (a, t) => a + (double.tryParse(t['cod_collected_amount'].toString()) ?? 0));
+    return sum.toStringAsFixed(2);
+  }
+
+  @override
+  Future<CodPending> getPendingCod() async {
+    await _delay(300);
+    return CodPending.fromJson({
+      'count': _pendingCod.length,
+      'total_pending_cod': _totalPendingCod(),
+      'tasks': List.of(_pendingCod),
+    });
+  }
+
+  @override
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes}) async {
+    await _delay(400);
+    final i = _pendingCod.indexWhere((t) => t['task_id'] == taskId);
+    if (i == -1) throw const ApiException(ApiErrorKind.notFound, 'Task not pending');
+    final task = _pendingCod.removeAt(i);
+    return CodSubmitResult.single({
+      'transaction_code': 'TXN-COD-$taskId',
+      'task_id': taskId,
+      'task_number': task['task_number'],
+      'cod_amount': task['cod_collected_amount'],
+      'cod_in_hand': _totalPendingCod(),
+      'submitted_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes}) async {
+    await _delay(500);
+    var submitted = 0.0;
+    var settled = 0;
+    for (final id in taskIds) {
+      final i = _pendingCod.indexWhere((t) => t['task_id'] == id);
+      if (i != -1) {
+        submitted += double.tryParse(_pendingCod[i]['cod_collected_amount'].toString()) ?? 0;
+        _pendingCod.removeAt(i);
+        settled++;
+      }
+    }
+    return CodSubmitResult.bulk({
+      'transaction_code': 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}',
+      'submitted_amount': submitted.toStringAsFixed(2),
+      'payment_method': paymentMethod,
+      'cod_in_hand_after': _totalPendingCod(),
+      'tasks_settled': settled,
+      'submitted_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<Transaction> getTransaction(String code) async {
+    await _delay(300);
+    return Transaction.fromJson({
+      'transaction_code': code, 'transaction_type': 'earning',
+      'transaction_type_display': 'Delivery Earning', 'amount': '25',
+      'description': 'Delivery #ORD-007', 'payment_method': 'cash', 'task_number': 'T7',
+      'notes': 'Auto-credited on delivery confirmation.',
+      'cod_in_hand_after': '320', 'wallet_balance_after': '680', 'pending_earnings_after': '145',
+      'created_at': DateTime.now().subtract(const Duration(hours: 2)).toIso8601String(),
+    });
+  }
+
+  @override
+  Future<Settlement> getSettlement(String code) async {
+    await _delay(300);
+    return Settlement.fromJson({
+      'settlement_code': code, 'status': 'paid', 'status_display': 'Paid',
+      'period_start': '2026-12-01', 'period_end': '2026-12-07', 'total_deliveries': 38,
+      'gross_earnings': '950', 'deductions': '20', 'bonuses': '100', 'net_amount': '1030',
+      'total_delivery_charges': '990', 'payment_method': 'bank',
+      'notes': 'Weekly settlement.', 'paid_at': '2026-12-09T09:00:00Z',
+      'transactions': [
+        {'transaction_code': 'TXN-1001', 'transaction_type': 'earning',
+         'transaction_type_display': 'Delivery Earning', 'amount': '25', 'description': 'ORD-007',
+         'created_at': '2026-12-02T10:00:00Z'},
+        {'transaction_code': 'TXN-1000', 'transaction_type': 'bonus',
+         'transaction_type_display': 'Bonus', 'amount': '50', 'description': 'Weekend bonus',
+         'created_at': '2026-12-03T10:00:00Z'},
+      ],
+    });
+  }
+
+  @override
+  Future<List<HubBatch>> getHubBatches() async {
+    await _delay(400);
+    return _hubBatches.map((b) => HubBatch.fromJson(b)).toList();
+  }
+
+  @override
+  Future<HubBatch> getHubBatch(int id) async {
+    await _delay(300);
+    final b = _hubBatches.firstWhere((b) => b['id'] == id,
+        orElse: () => throw const ApiException(ApiErrorKind.notFound, 'Batch not found'));
+    return HubBatch.fromJson(b);
+  }
+
+  @override
+  Future<void> acceptHubBatch(int id) async {
+    await _delay(300);
+    final b = _hubBatches.firstWhere((b) => b['id'] == id,
+        orElse: () => throw const ApiException(ApiErrorKind.notFound, 'Batch not found'));
+    if (b['status'] != 'assigned') {
+      throw const ApiException(ApiErrorKind.validation, 'Batch is not awaiting acceptance');
+    }
+    b['status'] = 'accepted';
+  }
+
+  @override
+  Future<String> updateHubBatchStatus(int id, String status) async {
+    await _delay(300);
+    final b = _hubBatches.firstWhere((b) => b['id'] == id,
+        orElse: () => throw const ApiException(ApiErrorKind.notFound, 'Batch not found'));
+    if (!_hubFlow.contains(status)) {
+      throw const ApiException(ApiErrorKind.validation, 'Unknown status');
+    }
+    b['status'] = status;
+    return status;
+  }
+
+  @override
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  }) async {
+    await _delay(500);
+    return 'created';
   }
 
   static List<AppNotification> _seedNotifs() {
