@@ -25,6 +25,7 @@ Errors: use the right HTTP status (400/422 validation, 401 bad or expired token,
 | POST | `/orders/{id}/proof` | multipart, field `photo` (JPEG) | `Order` (status delivered, `proofUrl` set) |
 | POST | `/orders/{id}/fail` | `{reason}` | `Order` |
 | POST | `/orders/{id}/postpone` | `{scheduledAt}` | `Order` |
+| POST | `/orders/{id}/location` | `{lat?, lng?, zone?, street?, building?, unit?}` | `Order` (`dropoff.place.precision` is `by_driver`) |
 | GET | `/driver/reports/daily?date=YYYY-MM-DD` | none | `{report: string}` |
 | POST | `/driver/location` | `{lat, lng, accuracy, at}` | 204. Sent at most once a minute while on duty |
 | POST | `/driver/devices` | `{token, platform}` | 204. FCM push token |
@@ -58,6 +59,13 @@ The `/orders/{id}/proof` multipart request may also carry the optional text fiel
 On a `collect_from_customer` leg, `pickup.store.name` is the customer's name (not a merchant) and `pickup.place.isCustomer` is true, with `precision` on `pickup.place`; apps should key display off `place.isCustomer`, not the dropoff/pickup slot.
 
 `status` is one of: `pending`, `in_progress`, `delivered`, `failed`, `postponed`.
+
+**`POST /orders/{id}/location`** (Edit Loc): the driver corrects the customer's drop-off pin and address.
+- Body, all optional: `lat` and `lng` (together; -90..90 and -180..180), `zone`, `street`, `building` (whole numbers, 0 or more; strings like `"74"` are accepted) and `unit` (text, up to 10 characters).
+- Send `lat` and `lng`, or at least one of `zone`, `street`, `building`; otherwise 422. `unit` alone is not enough.
+- The server writes the given fields to the order and sets the order's pin accuracy to `by_driver`, so the returned `dropoff.place.precision` is `by_driver`. Fields not sent are left as they are. It also records a "Location Updated" entry in the order's history.
+- `unit` is saved on the order's customer address row; if the order has none, `unit` is accepted and ignored.
+- Rules: 403 if the order is not the driver's; 409 if it is delivered, failed or cancelled, or if this stop is not the customer's address (a return to the client or a collection); 422 for a bad value. Sending the same body again returns 200 with the same order and adds no second history entry.
 
 ## Server rules (must have)
 The app can be bypassed, so the server must enforce these itself (gap A16):
