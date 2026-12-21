@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../models/order.dart';
+import '../state/orders_provider.dart';
 import '../theme.dart';
 import 'fleet/fleet_widgets.dart';
 import 'fmt.dart';
@@ -32,11 +34,23 @@ Future<void> showTaskDetail(BuildContext context, Order order) {
 /// the lifecycle action buttons.
 class TaskDetailSheet extends StatelessWidget {
   const TaskDetailSheet({super.key, required this.order, this.scrollController});
+
+  /// Initial handle only; the sheet renders the live order (same id) from
+  /// [OrdersProvider] so button state tracks status changes in place.
   final Order order;
   final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
+    final live = context.watch<OrdersProvider>().orders.where((o) => o.id == this.order.id);
+    if (live.isEmpty) {
+      // The order left the list: close the sheet.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) Navigator.of(context).maybePop();
+      });
+      return const SizedBox.shrink();
+    }
+    final order = live.first;
     final ez = context.ez;
     final pickup = '${order.pickupAddress}, ${order.pickupCity}';
     final dropoff = '${order.address}, ${order.city}';

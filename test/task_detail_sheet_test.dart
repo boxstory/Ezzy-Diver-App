@@ -33,7 +33,7 @@ Future<void> _open(WidgetTester tester, Order order) async {
   final api = MockApiService();
   await tester.pumpWidget(MultiProvider(
     providers: [
-      ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())),
+      ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())..orders = [order]),
       ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
     ],
     child: MaterialApp(
@@ -83,5 +83,39 @@ void main() {
     expect(find.byTooltip('WhatsApp'), findsNothing);
     expect(find.text('Waze'), findsNothing);
     expect(find.text('Delivered'), findsOneWidget);
+  });
+
+  testWidgets('sheet tracks the live order: status change updates buttons in place', (tester) async {
+    final api = MockApiService();
+    final orders = OrdersProvider(api, OfflineQueue());
+    final order = _order(place: null).copyWith(status: OrderStatus.pending);
+    orders.orders = [order];
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<OrdersProvider>.value(value: orders),
+        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+      ],
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(onPressed: () => showTaskDetail(ctx, order), child: const Text('open')),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Start Delivery'), findsOneWidget);
+
+    orders.orders = [order.copyWith(status: OrderStatus.inProgress)];
+    orders.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('Start Delivery'), findsNothing);
+    expect(find.text('Delivered'), findsOneWidget);
+
+    orders.orders = [];
+    orders.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.byType(TaskDetailSheet), findsNothing);
   });
 }

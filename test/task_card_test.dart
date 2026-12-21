@@ -33,7 +33,7 @@ void main() {
     );
     await tester.pumpWidget(MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())),
+        ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())..orders = [order]),
         ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
       ],
       child: MaterialApp(home: Scaffold(body: TaskCard(order: order))),

@@ -41,7 +41,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('proof photo is keyed by order id + updatedAt, not the signed URL', (tester) async {
-    final spy = _SpyOrders();
+    final spy = _SpyOrders()..orders = [_deliveredOrder()];
     await tester.pumpWidget(
       ChangeNotifierProvider<OrdersProvider>.value(
         value: spy,
@@ -59,7 +59,7 @@ void main() {
   });
 
   testWidgets('an expired/broken proof link triggers exactly one silent refresh', (tester) async {
-    final spy = _SpyOrders();
+    final spy = _SpyOrders()..orders = [_deliveredOrder()];
     await tester.pumpWidget(
       ChangeNotifierProvider<OrdersProvider>.value(
         value: spy,

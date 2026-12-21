@@ -47,14 +47,15 @@ void main() {
   });
 
   testWidgets('TaskCard shows Collect amount, office note and refund rows', (tester) async {
+    final order = codOrder(note: 'Gate code 4411', refund: '30.00');
     await tester.pumpWidget(
       MultiProvider(
         providers: [
-          ChangeNotifierProvider(create: (_) => OrdersProvider(MockApiService(), OfflineQueue())),
+          ChangeNotifierProvider(create: (_) => OrdersProvider(MockApiService(), OfflineQueue())..orders = [order]),
         ],
         child: MaterialApp(
           home: Scaffold(
-            body: TaskCard(order: codOrder(note: 'Gate code 4411', refund: '30.00')),
+            body: TaskCard(order: order),
           ),
         ),
       ),
