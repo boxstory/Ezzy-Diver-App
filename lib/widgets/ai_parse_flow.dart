@@ -34,6 +34,7 @@ class _AiParseFlowState extends State<AiParseFlow> {
   late final TextEditingController _text;
   bool _parsing = false;
   ParsedAddress? _result;
+  String? _error;
 
   @override
   void initState() {
@@ -52,6 +53,7 @@ class _AiParseFlowState extends State<AiParseFlow> {
     setState(() {
       _parsing = true;
       _result = null;
+      _error = null;
     });
     try {
       final p = await api.parseOrderAddress(widget.order.id, _text.text);
@@ -69,13 +71,21 @@ class _AiParseFlowState extends State<AiParseFlow> {
 
   void _fail(String message) {
     if (!mounted) return;
-    setState(() => _parsing = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    // Inline (not a SnackBar): the sheet's messenger belongs to the screen
+    // under the modal, so a SnackBar would be hidden behind it.
+    setState(() {
+      _parsing = false;
+      _error = message;
+    });
   }
+
+  static bool _blank(String? v) => v == null || v.trim().isEmpty;
+  static bool _isEmpty(ParsedAddress p) =>
+      _blank(p.zone) && _blank(p.street) && _blank(p.building) && _blank(p.unit);
 
   void _confirm() {
     final p = _result;
-    if (p == null) return;
+    if (p == null || _isEmpty(p)) return;
     context.read<OrdersProvider>().editLocation(
           widget.order.id,
           zone: p.zone,
@@ -103,8 +113,20 @@ class _AiParseFlowState extends State<AiParseFlow> {
             minLines: 2,
             maxLines: 5,
             enabled: !_parsing,
+            onChanged: (_) {
+              if (_result != null || _error != null) {
+                setState(() {
+                  _result = null;
+                  _error = null;
+                });
+              }
+            },
             decoration: const InputDecoration(labelText: 'Address text', isDense: true),
           ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(fontSize: 13, color: EzzyColors.danger)),
+          ],
           if (p != null) ...[
             const SizedBox(height: 12),
             ZoneGrid(Place(
@@ -116,6 +138,11 @@ class _AiParseFlowState extends State<AiParseFlow> {
               precision: null,
               isCustomer: true,
             )),
+            if (_isEmpty(p)) ...[
+              const SizedBox(height: 6),
+              const Text('Nothing could be read from this address. Edit the text or use Edit Loc.',
+                  style: TextStyle(fontSize: 13, color: EzzyColors.danger)),
+            ],
             if (p.confidence != null) ...[
               const SizedBox(height: 6),
               Text('Confidence ${(p.confidence! * 100).round()}%',
@@ -136,7 +163,7 @@ class _AiParseFlowState extends State<AiParseFlow> {
                           ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Text('Parse'),
                     )
-                  : FilledButton(onPressed: _confirm, child: const Text('Confirm')),
+                  : FilledButton(onPressed: _isEmpty(p) ? null : _confirm, child: const Text('Confirm')),
             ),
           ]),
           if (p != null)

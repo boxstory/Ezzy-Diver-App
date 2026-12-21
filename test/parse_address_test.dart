@@ -9,6 +9,7 @@ import 'package:ezzy_delivery/services/location_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
 import 'package:ezzy_delivery/state/duty_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
+import 'package:ezzy_delivery/widgets/ai_parse_flow.dart';
 import 'package:ezzy_delivery/widgets/task_detail_sheet.dart';
 import 'package:ezzy_delivery/models/parsed_address.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
@@ -52,7 +53,7 @@ class _ParseApi extends MockApiService {
   Future<ParsedAddress> parseOrderAddress(String orderId, String text) async {
     lastText = text;
     if (fail) throw const ApiException(ApiErrorKind.rateLimited, 'Too many parses, wait a minute.');
-    return const ParsedAddress(zone: '74', building: '43', confidence: 0.82);
+    return const ParsedAddress(zone: '74', street: '5', building: '43', unit: 'A', confidence: 0.82);
   }
 }
 
@@ -124,7 +125,10 @@ void aiParseTests() {
     expect(spy.calls.single['id'], 'ORD-1');
     expect(spy.calls.single['zone'], '74');
     expect(spy.calls.single['building'], '43');
+    expect(spy.calls.single['street'], '5');
+    expect(spy.calls.single['unit'], 'A');
     expect(spy.calls.single['lat'], isNull);
+    expect(spy.calls.single['lng'], isNull);
     expect(find.text('Confirm'), findsNothing);
   });
 
@@ -135,9 +139,25 @@ void aiParseTests() {
     await tester.tap(find.text('Parse'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Too many parses, wait a minute.'), findsOneWidget);
+    expect(
+        find.descendant(of: find.byType(AiParseFlow), matching: find.text('Too many parses, wait a minute.')),
+        findsOneWidget);
     expect(find.text('Confirm'), findsNothing);
     expect(find.text('Parse'), findsOneWidget); // still in the flow, can retry
+    expect(spy.calls, isEmpty);
+  });
+
+  testWidgets('AI Parse: editing text after a parse drops the stale preview', (tester) async {
+    final spy = await _openSheet(tester, _ParseApi(), _ord(true));
+    await tester.tap(find.text('AI Parse'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Parse'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'something else');
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm'), findsNothing);
+    expect(find.text('Parse'), findsOneWidget);
     expect(spy.calls, isEmpty);
   });
 
