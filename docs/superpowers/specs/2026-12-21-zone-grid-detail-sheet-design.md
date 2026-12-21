@@ -156,15 +156,16 @@ class Store { final String name; final String? officePhone; }
 ### 4.3 Precision → badge mapping (shared helper)
 
 ```
-exact | by_staff | by_driver   -> "Exact"      (success tone)
-street | landmark              -> "Street"     (info tone)
-zone_center | ai_estimate      -> "Zone est."  (warning tone)
-null / other                   -> no badge
+by_staff            -> "By Staff"    (success tone)   // shown literally (Q1)
+exact | by_driver   -> "Exact"       (success tone)
+street | landmark   -> "Street"      (info tone)
+zone_center | ai_estimate -> "Zone est." (warning tone)
+by_customer         -> "By Customer" (neutral tone)
+null / other        -> no badge
 ```
 
-(The PWA's "By Staff" tag is `coords_accuracy == 'by_staff'`; we fold it into
-the trustworthy "Exact" bucket but can show the literal "By Staff" label if you
-prefer — open question Q1.)
+Decision (Q1): the PWA's `coords_accuracy == 'by_staff'` is shown as its own
+literal **"By Staff"** chip, not folded into "Exact".
 
 ### 4.4 UI: compact card + detail sheet
 
@@ -214,14 +215,15 @@ Phases A–B are pure presentation of existing data; C–D add write/AI surface.
   store/office-phone/precision; Edit Loc & AI Parse call the provider (mock).
 - Provider: `editLocation` enqueues offline; `parseAddress` errors cleanly offline.
 
-## 7. Risks & open questions
+## 7. Risks & resolved decisions
 
-- **Q1 (precision label):** fold `by_staff` into "Exact", or show a literal
-  "By Staff" chip like the PWA?
-- **Q2 (Edit Loc v1):** numeric zone/street/building + GPS fix is enough to
-  ship; a draggable map picker is a fast-follow. OK to start without the map?
-- **Q3 (AI cost):** confirm the per-driver/per-order rate limit (default 10/min)
-  and that exposing `ai_agent` to the driver token is acceptable.
+- **Q1 (precision label) — RESOLVED:** show a literal **"By Staff"** chip for
+  `coords_accuracy == 'by_staff'` (see §4.3).
+- **Q2 (Edit Loc v1) — RESOLVED:** ship Edit Loc with numeric
+  zone/street/building fields + a "use my GPS" button; the draggable **map
+  picker is a fast-follow** (a later phase, not Phase C).
+- **Q3 (AI cost) — RESOLVED:** proceed with a per-driver/per-order rate limit of
+  10/min and `ai_agent` exposed to the driver token.
 - **Backend coupling:** `task_destination`/`_origin_place` must stay the single
   source of the structured parts; the app must not re-parse `address`.
 - **Reversibility:** every change is additive — the contract keeps `address`,
