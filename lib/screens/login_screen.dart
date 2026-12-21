@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../state/auth_provider.dart';
 import '../theme.dart';
 import '../widgets/ezzy_logo.dart';
@@ -27,6 +28,13 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_form.currentState!.validate()) {
       context.read<AuthProvider>().login(_email.text, _password.text);
     }
+  }
+
+  void _forgotPassword() {
+    launchUrl(
+      Uri.parse('https://ezzydelivery.qa/password/reset/request/'),
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   @override
@@ -57,8 +65,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(labelText: 'Username or Email', border: OutlineInputBorder()),
-                          validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+                          decoration: const InputDecoration(labelText: 'Email or username', border: OutlineInputBorder()),
+                          validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your email or username' : null,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
@@ -79,6 +87,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: auth.isLoading
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('Sign In'),
+                        ),
+                        TextButton(
+                          onPressed: _forgotPassword,
+                          child: const Text('Forgot password?'),
                         ),
                         if (kDebugMode) ...[
                           const SizedBox(height: 16),
