@@ -1,12 +1,70 @@
-enum OrderStatus {
-  pending('Pending'),
-  inProgress('In Progress'),
-  delivered('Delivered'),
-  failed('Failed'),
-  postponed('Postponed');
+import 'package:intl/intl.dart';
 
-  const OrderStatus(this.label);
+import 'json_utils.dart';
+
+/// The money the driver collects at the door, kept as lossless decimal strings
+/// (QAR). [amount] is the single figure the driver asks for; [cod] is the
+/// seller's cash-on-delivery money and [fee] is EZZY's delivery fee.
+class Collect {
+  final String amount;
+  final String cod;
+  final String fee;
+  final String currency;
+  const Collect({
+    required this.amount,
+    required this.cod,
+    required this.fee,
+    this.currency = 'QAR',
+  });
+
+  static Collect? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return Collect(
+      amount: money2(j['amount']),
+      cod: money2(j['cod']),
+      fee: money2(j['fee']),
+      currency: (j['currency'] as String?) ?? 'QAR',
+    );
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'amount': amount, 'cod': cod, 'fee': fee, 'currency': currency};
+}
+
+/// Money the driver hands back to the customer (QAR), as a lossless string.
+class Refund {
+  final String amount;
+  final String currency;
+  const Refund({required this.amount, this.currency = 'QAR'});
+
+  static Refund? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return Refund(
+      amount: money2(j['amount']),
+      currency: (j['currency'] as String?) ?? 'QAR',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'amount': amount, 'currency': currency};
+}
+
+enum OrderStatus {
+  pending('pending', 'Pending'),
+  inProgress('in_progress', 'In Progress'),
+  delivered('delivered', 'Delivered'),
+  failed('failed', 'Failed'),
+  postponed('postponed', 'Postponed');
+
+  const OrderStatus(this.wire, this.label);
+
+  /// Value sent to / received from the backend.
+  final String wire;
+
+  /// Text shown to the driver.
   final String label;
+
+  static OrderStatus fromWire(String s) =>
+      OrderStatus.values.firstWhere((e) => e.wire == s, orElse: () => OrderStatus.pending);
 
   bool get isActive => this == pending || this == inProgress || this == postponed;
   bool get isCompleted => this == delivered || this == failed;
@@ -17,84 +75,243 @@ class OrderItem {
   final int quantity;
   const OrderItem(this.name, this.quantity);
 
+  factory OrderItem.fromJson(Map<String, dynamic> j) =>
+      OrderItem(j['name'] as String, (j['quantity'] as num).toInt());
   Map<String, dynamic> toJson() => {'name': name, 'quantity': quantity};
+}
+
+/// A geographic point (gap 15).
+class GeoPoint {
+  final double lat;
+  final double lng;
+  const GeoPoint(this.lat, this.lng);
+
+  static GeoPoint? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final lat = j['lat'], lng = j['lng'];
+    if (lat is! num || lng is! num) return null;
+    return GeoPoint(lat.toDouble(), lng.toDouble());
+  }
+
+  Map<String, dynamic> toJson() => {'lat': lat, 'lng': lng};
+}
+
+/// A time window. Real timestamps when the backend has them, otherwise a label.
+class TimeWindow {
+  final DateTime? start;
+  final DateTime? end;
+  final String? label;
+  const TimeWindow({this.start, this.end, this.label});
+
+  factory TimeWindow.fromJson(Object? j) {
+    if (j is String) return TimeWindow(label: j);
+    if (j is! Map) return const TimeWindow();
+    return TimeWindow(
+      start: _date(j['start']),
+      end: _date(j['end']),
+      label: j['label'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'start': start?.toUtc().toIso8601String(),
+        'end': end?.toUtc().toIso8601String(),
+        'label': label,
+      };
+
+  /// Human-readable text, in the phone's local time.
+  String display() {
+    if (start == null) return label ?? '-';
+    final s = start!.toLocal();
+    final now = DateTime.now();
+    final sameDay = s.year == now.year && s.month == now.month && s.day == now.day;
+    final day = sameDay ? '' : '${DateFormat('EEE, MMM d').format(s)} ';
+    final t = DateFormat('h:mm a');
+    return end == null ? '$day${t.format(s)}' : '$day${t.format(s)} - ${t.format(end!.toLocal())}';
+  }
 }
 
 class Order {
   final String id;
   final String recipientName;
+  final String? recipientPhone;
   final String address;
   final String city;
   final String zipCode;
-  final String deliveryWindow;
+  final GeoPoint? location;
+  final TimeWindow deliveryWindow;
   final String pickupAddress;
   final String pickupCity;
   final String pickupZipCode;
-  final String pickupWindow;
+  final GeoPoint? pickupLocation;
+  final TimeWindow pickupWindow;
   final OrderStatus status;
   final List<OrderItem> items;
   final DateTime? completedAt;
   final String? failureReason;
 
-  /// Either a network URL or a local file path from the camera.
+  /// Cash-on-delivery amount for this order (QAR); null or 0 when not COD.
+  final int? codAmount;
+
+  /// What the driver collects at the door, as lossless decimal strings; null
+  /// when this order collects nothing.
+  final Collect? collect;
+
+  /// Money handed back to the customer, when any.
+  final Refund? refund;
+
+  /// A free-text note for the driver about this order (gate code, etc.).
+  final String? note;
+
+  /// Payment method recorded at delivery (cash/pos/fawran), when known.
+  final String? paymentMethod;
+
+  /// A server URL once uploaded, or a local file path while waiting to upload.
   final String? proofOfDelivery;
+
+  /// Server-side version, used to detect conflicting edits.
+  final DateTime? updatedAt;
+
+  /// True while a change is saved on the phone but not yet on the server (gap 11).
+  final bool pendingSync;
 
   const Order({
     required this.id,
     required this.recipientName,
+    this.recipientPhone,
     required this.address,
     required this.city,
     required this.zipCode,
+    this.location,
     required this.deliveryWindow,
     required this.pickupAddress,
     required this.pickupCity,
     required this.pickupZipCode,
+    this.pickupLocation,
     required this.pickupWindow,
     required this.status,
     required this.items,
     this.completedAt,
     this.failureReason,
+    this.codAmount,
+    this.collect,
+    this.refund,
+    this.note,
+    this.paymentMethod,
     this.proofOfDelivery,
+    this.updatedAt,
+    this.pendingSync = false,
   });
 
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
 
   Order copyWith({
-    String? deliveryWindow,
+    TimeWindow? deliveryWindow,
     OrderStatus? status,
     DateTime? completedAt,
     String? failureReason,
+    int? codAmount,
+    Collect? collect,
+    Refund? refund,
+    String? note,
+    String? paymentMethod,
     String? proofOfDelivery,
+    bool? pendingSync,
     bool clearCompletedAt = false,
   }) {
     return Order(
       id: id,
       recipientName: recipientName,
+      recipientPhone: recipientPhone,
       address: address,
       city: city,
       zipCode: zipCode,
+      location: location,
       deliveryWindow: deliveryWindow ?? this.deliveryWindow,
       pickupAddress: pickupAddress,
       pickupCity: pickupCity,
       pickupZipCode: pickupZipCode,
+      pickupLocation: pickupLocation,
       pickupWindow: pickupWindow,
       status: status ?? this.status,
       items: items,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       failureReason: failureReason ?? this.failureReason,
+      codAmount: codAmount ?? this.codAmount,
+      collect: collect ?? this.collect,
+      refund: refund ?? this.refund,
+      note: note ?? this.note,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
       proofOfDelivery: proofOfDelivery ?? this.proofOfDelivery,
+      updatedAt: updatedAt,
+      pendingSync: pendingSync ?? this.pendingSync,
     );
   }
 
+  /// Reads an order from the backend (gap 5). See docs/API.md for the format.
+  factory Order.fromJson(Map<String, dynamic> j) {
+    final drop = (j['dropoff'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final pick = (j['pickup'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final recipient = (j['recipient'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return Order(
+      id: j['id'] as String,
+      recipientName: (recipient['name'] ?? '') as String,
+      recipientPhone: recipient['phone'] as String?,
+      address: (drop['address'] ?? '') as String,
+      city: (drop['city'] ?? '') as String,
+      zipCode: (drop['zip'] ?? '') as String,
+      location: GeoPoint.fromJson(drop['location']),
+      deliveryWindow: TimeWindow.fromJson(drop['window']),
+      pickupAddress: (pick['address'] ?? '') as String,
+      pickupCity: (pick['city'] ?? '') as String,
+      pickupZipCode: (pick['zip'] ?? '') as String,
+      pickupLocation: GeoPoint.fromJson(pick['location']),
+      pickupWindow: TimeWindow.fromJson(pick['window']),
+      status: OrderStatus.fromWire((j['status'] ?? 'pending') as String),
+      items: ((j['items'] as List?) ?? const [])
+          .map((e) => OrderItem.fromJson((e as Map).cast<String, dynamic>()))
+          .toList(),
+      completedAt: _date(j['completedAt']),
+      failureReason: j['failureReason'] as String?,
+      codAmount: (j['codAmount'] as num?)?.toInt(),
+      collect: Collect.fromJson(j['collect']),
+      refund: Refund.fromJson(j['refund']),
+      note: j['note'] as String?,
+      paymentMethod: j['paymentMethod'] as String?,
+      proofOfDelivery: j['proofUrl'] as String?,
+      updatedAt: _date(j['updatedAt']),
+    );
+  }
+
+  /// Full, lossless form; fromJson(toJson()) gives back the same order (gap 6).
   Map<String, dynamic> toJson() => {
         'id': id,
-        'recipientName': recipientName,
-        'address': '$address, $city $zipCode',
-        'deliveryWindow': deliveryWindow,
-        'status': status.label,
+        'recipient': {'name': recipientName, 'phone': recipientPhone},
+        'dropoff': {
+          'address': address,
+          'city': city,
+          'zip': zipCode,
+          'location': location?.toJson(),
+          'window': deliveryWindow.toJson(),
+        },
+        'pickup': {
+          'address': pickupAddress,
+          'city': pickupCity,
+          'zip': pickupZipCode,
+          'location': pickupLocation?.toJson(),
+          'window': pickupWindow.toJson(),
+        },
+        'status': status.wire,
         'items': items.map((i) => i.toJson()).toList(),
-        'completedAt': completedAt?.toIso8601String(),
+        'completedAt': completedAt?.toUtc().toIso8601String(),
         'failureReason': failureReason,
+        'codAmount': codAmount,
+        'collect': collect?.toJson(),
+        'refund': refund?.toJson(),
+        'note': note,
+        'paymentMethod': paymentMethod,
+        'proofUrl': proofOfDelivery,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
 }
 
@@ -103,5 +320,50 @@ class User {
   final String name;
   final String email;
   final String role;
-  const User({required this.id, required this.name, required this.email, required this.role});
+  final String? phone;
+  const User({required this.id, required this.name, required this.email, required this.role, this.phone});
+
+  factory User.fromJson(Map<String, dynamic> j) => User(
+        id: j['id'] as String,
+        name: (j['name'] ?? '') as String,
+        email: (j['email'] ?? '') as String,
+        role: (j['role'] ?? 'driver') as String,
+        phone: j['phone'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'email': email, 'role': role, 'phone': phone};
 }
+
+/// What login returns (gap 2): who the driver is plus the tokens that prove it.
+class AuthSession {
+  final User user;
+  final String accessToken;
+  final String? refreshToken;
+  final DateTime? expiresAt;
+  const AuthSession({required this.user, required this.accessToken, this.refreshToken, this.expiresAt});
+
+  bool get isExpired => expiresAt != null && DateTime.now().isAfter(expiresAt!);
+
+  factory AuthSession.fromJson(Map<String, dynamic> j) => AuthSession(
+        user: User.fromJson((j['user'] as Map).cast<String, dynamic>()),
+        accessToken: j['accessToken'] as String,
+        refreshToken: j['refreshToken'] as String?,
+        expiresAt: _date(j['expiresAt']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'user': user.toJson(),
+        'accessToken': accessToken,
+        'refreshToken': refreshToken,
+        'expiresAt': expiresAt?.toUtc().toIso8601String(),
+      };
+}
+
+/// One page of orders (gap 9).
+class OrdersPage {
+  final List<Order> orders;
+  final String? nextCursor;
+  const OrdersPage(this.orders, {this.nextCursor});
+}
+
+DateTime? _date(Object? v) => v is String ? DateTime.tryParse(v) : null;

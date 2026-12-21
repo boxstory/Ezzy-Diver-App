@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../state/auth_provider.dart';
+import '../theme.dart';
 import '../widgets/ezzy_logo.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -11,8 +14,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController(text: 'driver@3pl.com');
-  final _password = TextEditingController(text: 'password123');
+  final _email = TextEditingController(text: kDebugMode ? 'dvr_mskp@ezzydelivery.qa' : '');
+  final _password = TextEditingController();
 
   @override
   void dispose() {
@@ -25,6 +28,13 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_form.currentState!.validate()) {
       context.read<AuthProvider>().login(_email.text, _password.text);
     }
+  }
+
+  void _forgotPassword() {
+    launchUrl(
+      Uri.parse('https://ezzydelivery.qa/password/reset/request/'),
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   @override
@@ -42,7 +52,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
                 Text('EZZY Delivery', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                const Text('WAY WISHES REACH YOU', style: TextStyle(color: Colors.black54)),
+                Text('WAY WISHES REACH YOU',
+                    style: TextStyle(color: context.ez.textMuted, letterSpacing: 1, fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 32),
                 Card(
                   child: Padding(
@@ -54,8 +65,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder()),
-                          validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+                          decoration: const InputDecoration(labelText: 'Email or username', border: OutlineInputBorder()),
+                          validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your email or username' : null,
                         ),
                         const SizedBox(height: 16),
                         TextFormField(
@@ -77,9 +88,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('Sign In'),
                         ),
-                        const SizedBox(height: 16),
-                        const Text('Demo: driver@3pl.com / password123',
-                            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        TextButton(
+                          onPressed: _forgotPassword,
+                          child: const Text('Forgot password?'),
+                        ),
+                        if (kDebugMode) ...[
+                          const SizedBox(height: 16),
+                          const Text('Debug build — enter your driver credentials',
+                              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                        ],
                       ]),
                     ),
                   ),

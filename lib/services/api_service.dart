@@ -1,113 +1,181 @@
-import 'package:intl/intl.dart';
+import 'dart:io';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 
-/// Contract the UI depends on. Implement this against your real backend
-/// (REST, Firebase, Supabase...) and swap it in main.dart.
+/// The contract between the app and any backend. See docs/API.md.
+///
+/// Every method throws ApiException on failure.
 abstract class ApiService {
-  Future<User> login(String email, String password);
-  Future<List<Order>> getOrders();
+  /// Called when the server says the session is no longer valid (gap 3).
+  void Function()? onUnauthorized;
+
+  Future<AuthSession> login(String email, String password);
+
+  /// Revokes the session on the server (gap 4). Must not throw when offline.
+  Future<void> logout();
+
+  /// Orders assigned to the signed-in driver (gap 9). The server decides
+  /// which driver from the token, never from a parameter.
+  Future<OrdersPage> getOrders({DateTime? from, DateTime? to, String? cursor, int limit = 50});
+
   Future<Order> updateOrderStatus(String orderId, OrderStatus status);
-  Future<Order> addProofOfDelivery(String orderId, String proof);
-  Future<Order> addFailureReason(String orderId, String reason);
-  Future<Order> postponeOrder(String orderId, DateTime date, String time);
+
+  /// Uploads the photo, then marks the order delivered (gap 7).
+  /// [receivedBy] and [otp] are optional handover checks (gap B12).
+  /// Money is recorded as 2-decimal-place strings (QAR), never floats:
+  /// [collectedAmount] is what the driver actually took; [paymentMethod]
+  /// (cash/pos/fawran) is required by the server when it is > 0. [paymentSplit]
+  /// maps methods to the amounts that make up [collectedAmount]; its values
+  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran.
+  /// [feeUnpaidReason] (seller_pays/customer_refused) applies when the delivery
+  /// fee was not collected. [refundPaid]/[refundAmount] record a refund handed
+  /// to the customer. [signaturePath] is an optional signature image. [lat]/[lng]
+  /// are a best-effort GPS fix captured at the door.
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng});
+
+  /// Marks the order failed with a free-text [reason]. [reasonCode] is one of
+  /// the backend's reason codes; [photoPath] an optional evidence photo; [lat]/
+  /// [lng] a best-effort GPS fix.
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng});
+
+  /// [when] is a real local date and time (gap 8).
+  Future<Order> postponeOrder(String orderId, DateTime when);
+
+  /// End-of-day summary written by the server (gap 14).
+  Future<String> dailyReport(DateTime day);
+
+  /// Driver's current position while on duty (gap B4).
+  Future<void> sendLocation(LocationPing ping);
+
+  /// Registers this phone for push notifications (gap B6).
+  Future<void> registerDevice(String pushToken, String platform);
+
+  /// Crash and error reports from the field (gap B13). Must never throw.
+  Future<void> reportError(String message, String? stack);
+
+  // ---------- Phase 2: earnings / notifications / profile ----------
+
+  /// Earnings summary = dashboard (wallet + today) merged with
+  /// performance-metrics for [period] (week | month | all).
+  Future<DriverStats> getEarningsSummary({String period = 'month'});
+
+  /// Wallet transactions, newest first. Optional server filters.
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to});
+
+  /// Settlement periods, newest first. Optional [status] filter.
+  Future<List<Settlement>> getSettlements({String? status});
+
+  /// In-app notification feed + unread count.
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false});
+
+  /// Marks [ids] read, or all unread when [ids] is null. Returns the count marked.
+  Future<int> markNotificationsRead({List<int>? ids});
+
+  /// The signed-in driver's profile/identity.
+  Future<DriverProfile> getProfile();
+
+  /// Sets driver availability (offline/available/on_delivery/on_break/returning)
+  /// and returns the refreshed profile.
+  Future<DriverProfile> setAvailability(String availability);
+
+  // ---------- Phase 3: COD reconcile / detail / hub batches / documents ----------
+
+  /// Pending (collected-but-not-submitted) COD, with per-task breakdown.
+  Future<CodPending> getPendingCod();
+
+  /// Submits one task's collected COD to the office. Amount is decided by the
+  /// server, never sent by the client.
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes});
+
+  /// Submits several tasks' COD in one settlement. [paymentMethod] excludes
+  /// `pos` (bank/atm/fawran/cash only).
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes});
+
+  /// A single transaction with its detail-only [Transaction.notes].
+  Future<Transaction> getTransaction(String code);
+
+  /// A single settlement with its breakdown and nested transactions.
+  Future<Settlement> getSettlement(String code);
+
+  /// Hub pickup batches assigned to the driver.
+  Future<List<HubBatch>> getHubBatches();
+
+  /// One hub batch with its orders and notes.
+  Future<HubBatch> getHubBatch(int id);
+
+  /// Accepts an assigned hub batch (no-op body; only when status==assigned).
+  Future<void> acceptHubBatch(int id);
+
+  /// Advances a hub batch to the next [status]; returns the server's new status.
+  Future<String> updateHubBatchStatus(int id, String status);
+
+  /// Uploads (or updates) a driver document via multipart; returns the server's
+  /// `action` (created|updated).
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  });
+
+  /// Registers a new vehicle for the signed-in driver; returns the created
+  /// vehicle. [vehicleType] is one of the backend's VEHICLE_CHOICES values.
+  Future<DriverVehicle> addVehicle({
+    required String vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String vehicleStatus = 'active',
+  });
+
+  /// Updates one of the driver's own vehicles by [id]; returns the updated
+  /// vehicle. Only the given fields change.
+  Future<DriverVehicle> updateVehicle(
+    int id, {
+    String? vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String? vehicleStatus,
+  });
+
+  /// Uploads a new profile photo (avatar) from a local [photoPath] via
+  /// multipart; returns the stored photo URL.
+  Future<String> uploadAvatar(String photoPath);
 }
 
-class MockApiService implements ApiService {
-  final List<Order> _orders = _seed();
+class LocationPing {
+  final double lat;
+  final double lng;
+  final double accuracyMeters;
+  final DateTime at;
+  const LocationPing(this.lat, this.lng, this.accuracyMeters, this.at);
 
-  Future<void> _delay(int ms) => Future.delayed(Duration(milliseconds: ms));
-
-  int _index(String id) {
-    final i = _orders.indexWhere((o) => o.id == id);
-    if (i == -1) throw Exception('Order not found');
-    return i;
-  }
-
-  @override
-  Future<User> login(String email, String password) async {
-    await _delay(800);
-    if (email.trim().toLowerCase() == 'driver@3pl.com' && password == 'password123') {
-      return const User(id: 'user-1', name: 'Alex Ray', email: 'driver@3pl.com', role: 'driver');
-    }
-    throw Exception('Invalid credentials');
-  }
-
-  @override
-  Future<List<Order>> getOrders() async {
-    await _delay(800);
-    return List.unmodifiable(_orders);
-  }
-
-  @override
-  Future<Order> updateOrderStatus(String orderId, OrderStatus status) async {
-    await _delay(400);
-    final i = _index(orderId);
-    // Unlike the React version, this does not erase proof/failure data.
-    _orders[i] = status.isCompleted
-        ? _orders[i].copyWith(status: status, completedAt: DateTime.now())
-        : _orders[i].copyWith(status: status, clearCompletedAt: true);
-    return _orders[i];
-  }
-
-  @override
-  Future<Order> addProofOfDelivery(String orderId, String proof) async {
-    await _delay(600);
-    final i = _index(orderId);
-    _orders[i] = _orders[i].copyWith(
-        proofOfDelivery: proof, status: OrderStatus.delivered, completedAt: DateTime.now());
-    return _orders[i];
-  }
-
-  @override
-  Future<Order> addFailureReason(String orderId, String reason) async {
-    await _delay(400);
-    final i = _index(orderId);
-    _orders[i] = _orders[i].copyWith(
-        failureReason: reason, status: OrderStatus.failed, completedAt: DateTime.now());
-    return _orders[i];
-  }
-
-  @override
-  Future<Order> postponeOrder(String orderId, DateTime date, String time) async {
-    await _delay(400);
-    final i = _index(orderId);
-    // date comes from a local date picker, so no UTC off-by-one-day shift.
-    final label = DateFormat('EEEE, MMM d, y').format(date);
-    _orders[i] = _orders[i].copyWith(deliveryWindow: '$label at $time', status: OrderStatus.postponed);
-    return _orders[i];
-  }
-
-  static List<Order> _seed() {
-    final now = DateTime.now();
-    Order o(String id, String name, String addr, String city, String zip, String win,
-            String pAddr, String pWin, OrderStatus s, List<OrderItem> items,
-            {DateTime? done, String? reason, String? proof}) =>
-        Order(
-          id: id, recipientName: name, address: addr, city: city, zipCode: zip,
-          deliveryWindow: win, pickupAddress: pAddr, pickupCity: city, pickupZipCode: zip,
-          pickupWindow: pWin, status: s, items: items,
-          completedAt: done, failureReason: reason, proofOfDelivery: proof,
-        );
-    return [
-      o('ORD-001', 'John Doe', '123 Maple Street', 'Springfield', '12345', '10:00 AM - 12:00 PM',
-          '100 Main St', '8:00 AM - 9:00 AM', OrderStatus.pending,
-          const [OrderItem('Large Box', 1), OrderItem('Small Envelope', 2)]),
-      o('ORD-002', 'Jane Smith', '456 Oak Avenue', 'Springfield', '12345', '11:00 AM - 1:00 PM',
-          '200 Commerce Way', '9:00 AM - 10:00 AM', OrderStatus.pending, const [OrderItem('Medium Parcel', 3)]),
-      o('ORD-003', 'Peter Jones', '789 Pine Lane', 'Shelbyville', '54321', '1:00 PM - 3:00 PM',
-          '300 Industrial Park', '11:00 AM - 12:00 PM', OrderStatus.inProgress, const [OrderItem('Electronics Kit', 1)]),
-      o('ORD-004', 'Mary Williams', '101 Birch Road', 'Springfield', '12345', '2:00 PM - 4:00 PM',
-          '100 Main St', '12:00 PM - 1:00 PM', OrderStatus.pending, const [OrderItem('Clothing Bag', 1)]),
-      o('ORD-005', 'David Brown', '212 Cedar Blvd', 'Shelbyville', '54321', '9:00 AM - 11:00 AM',
-          '300 Industrial Park', '7:00 AM - 8:00 AM', OrderStatus.delivered, const [OrderItem('Document Tube', 1)],
-          done: now.subtract(const Duration(days: 1)), proof: 'https://i.imgur.com/k8S43dG.jpeg'),
-      o('ORD-006', 'Susan Miller', '333 Elm Street', 'Springfield', '12345', 'Yesterday',
-          '200 Commerce Way', 'Yesterday', OrderStatus.failed, const [OrderItem('Fragile Vase', 1)],
-          done: now.subtract(const Duration(days: 2)),
-          reason: 'Recipient was not home to sign for the package. No safe place to leave it.'),
-      o('ORD-007', 'Michael Davis', '444 Spruce Way', 'Springfield', '12345', 'Yesterday',
-          '100 Main St', 'Yesterday', OrderStatus.delivered, const [OrderItem('Book Set', 1)],
-          done: now.subtract(const Duration(days: 1))),
-    ];
-  }
+  Map<String, dynamic> toJson() =>
+      {'lat': lat, 'lng': lng, 'accuracy': accuracyMeters, 'at': at.toUtc().toIso8601String()};
 }

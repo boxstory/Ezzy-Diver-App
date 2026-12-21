@@ -9,8 +9,10 @@ class EzzyLogo extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(color: ezzyYellow, shape: BoxShape.circle),
+        decoration: const BoxDecoration(color: EzzyColors.navy, shape: BoxShape.circle),
         alignment: Alignment.center,
-        child: Text('E', style: TextStyle(fontSize: size * 0.55, fontWeight: FontWeight.w900)),
+        child: Text('E',
+            style: TextStyle(
+                fontSize: size * 0.55, fontWeight: FontWeight.w900, color: EzzyColors.gold)),
       );
 }
