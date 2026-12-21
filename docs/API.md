@@ -55,6 +55,8 @@ The `/orders/{id}/proof` multipart request may also carry the optional text fiel
 ```
 `dropoff.place`, `pickup.place` and `pickup.store` are additive and optional: `address` stays the flattened text, and older app builds ignore the new fields. `place` holds the structured parts (`zone`, `street`, `building`, `unit`, `area`; each `null` when blank). `precision` is the order's pin accuracy (`exact`, `by_staff`, `by_driver`, `zone_center`, `ai_estimate`, `by_customer` or `null`) and is only set on a customer `dropoff.place`. `isCustomer` is false when that end of the trip is not the customer's address (a return to the client, a hub). `store.name` is the pickup label and `store.officePhone` the seller's office number in E.164, or `null`.
 
+On a `collect_from_customer` leg, `pickup.store.name` is the customer's name (not a merchant) and `pickup.place.isCustomer` is true, with `precision` on `pickup.place`; apps should key display off `place.isCustomer`, not the dropoff/pickup slot.
+
 `status` is one of: `pending`, `in_progress`, `delivered`, `failed`, `postponed`.
 
 ## Server rules (must have)
