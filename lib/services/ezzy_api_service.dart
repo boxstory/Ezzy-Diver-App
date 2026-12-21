@@ -24,6 +24,14 @@ import 'session_store.dart';
 /// uses DRF TokenAuthentication and a `DeliveryTask` domain. This adapter maps
 /// the app's [ApiService] contract onto those real endpoints (see the Phase 1
 /// spec). DRF tokens do not expire or refresh, so a 401 forces re-login.
+///
+/// Transport (per the plan's Assumptions): every path ends in a trailing slash
+/// (Django `APPEND_SLASH`) and auth is the `Token <key>` header, not Bearer —
+/// this is the current backend. The clean Bearer/refresh variant lives in
+/// [RestApiService] for when the backend migrates.
+///
+/// [postponeOrder] has no server endpoint yet (Open Question a): it throws a
+/// validation error until the backend adds one.
 class EzzyApiService implements ApiService {
   EzzyApiService({required String baseUrl, required SessionStore session, http.Client? client})
       : _base = Uri.parse(baseUrl.endsWith('/') ? baseUrl : '$baseUrl/'),

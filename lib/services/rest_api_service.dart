@@ -78,10 +78,12 @@ class RestApiService implements ApiService {
 
   @override
   Future<OrdersPage> getOrders({DateTime? from, DateTime? to, String? cursor, int limit = 50}) async {
+    // Blank/omitted paging params are never sent: a null date or an empty
+    // cursor means "not a filter", not an empty-string query value.
     final j = await _send('GET', 'driver/orders', query: {
       if (from != null) 'from': from.toUtc().toIso8601String(),
       if (to != null) 'to': to.toUtc().toIso8601String(),
-      if (cursor != null) 'cursor': cursor,
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       'limit': '$limit',
     }) as Map<String, dynamic>;
     final list = (j['orders'] as List).map((e) => Order.fromJson((e as Map).cast<String, dynamic>())).toList();

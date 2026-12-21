@@ -512,6 +512,16 @@ class _FailureDialogState extends State<_FailureDialog> {
 
 /// Native date + time pickers. Returns the chosen local date and time,
 /// or null if cancelled (gap 8: a real DateTime, not a display string).
+/// Pure validity rule for a postpone time: any time in the future — later
+/// *today* included (the backend has no "next day only" rule) — is accepted;
+/// a time already past is rejected. Extracted so the rule is testable without
+/// driving the Material date/time pickers.
+///
+/// NOTE: `postponeOrder` has no backend endpoint yet (Open Question a); the
+/// chosen time is queued locally until the backend adds one.
+@visibleForTesting
+DateTime? postponeWhen(DateTime when, DateTime now) => when.isBefore(now) ? null : when;
+
 Future<DateTime?> showPostponeDialog(BuildContext context, Order order) async {
   final now = DateTime.now();
   final date = await showDatePicker(
@@ -524,12 +534,12 @@ Future<DateTime?> showPostponeDialog(BuildContext context, Order order) async {
   if (date == null || !context.mounted) return null;
   final time = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 10, minute: 0));
   if (time == null) return null;
-  final when = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-  if (when.isBefore(now)) {
+  final chosen = postponeWhen(DateTime(date.year, date.month, date.day, time.hour, time.minute), now);
+  if (chosen == null) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please pick a time in the future.')));
     }
     return null;
   }
-  return when;
+  return chosen;
 }
