@@ -97,7 +97,8 @@ class MockApiService implements ApiService {
   }
 
   @override
-  Future<Order> addFailureReason(String orderId, String reason) async {
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng}) async {
     await _delay(300);
     final i = _index(orderId);
     _orders[i] = _orders[i].copyWith(

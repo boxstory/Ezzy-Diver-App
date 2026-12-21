@@ -411,9 +411,35 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
       );
 }
 
-/// Returns the failure reason, or null if cancelled.
-Future<String?> showFailureDialog(BuildContext context, Order order) {
-  return showDialog<String>(context: context, builder: (_) => _FailureDialog(order: order));
+/// The backend's failed-delivery reason codes (BACKEND_CHANGES §3).
+enum FailReason {
+  customerNotHome('customer_not_home', 'Customer not home'),
+  addressNotFound('address_not_found', 'Address not found'),
+  customerRefused('customer_refused', 'Customer refused delivery'),
+  customerUnreachable('customer_unreachable', 'Customer unreachable'),
+  vehicleIssue('vehicle_issue', 'Vehicle issue'),
+  wrongAddress('wrong_address', 'Wrong address'),
+  customerRequestedReschedule('customer_requested_reschedule', 'Customer asked to reschedule'),
+  codAmountDispute('cod_amount_dispute', 'COD amount dispute'),
+  other('other', 'Other');
+
+  const FailReason(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// The result of the failure dialog: a required free-text [reason], a required
+/// [reasonCode], and an optional evidence [photoPath].
+class FailResult {
+  final String reason;
+  final String? reasonCode;
+  final String? photoPath;
+  const FailResult(this.reason, {this.reasonCode, this.photoPath});
+}
+
+/// Returns the failure result, or null if cancelled.
+Future<FailResult?> showFailureDialog(BuildContext context, Order order) {
+  return showDialog<FailResult>(context: context, builder: (_) => _FailureDialog(order: order));
 }
 
 class _FailureDialog extends StatefulWidget {
@@ -425,24 +451,59 @@ class _FailureDialog extends StatefulWidget {
 
 class _FailureDialogState extends State<_FailureDialog> {
   final _c = TextEditingController();
+  FailReason? _code;
+  String? _photoPath;
+
   @override
   void dispose() { _c.dispose(); super.dispose(); }
+
+  Future<void> _pick() async {
+    final f = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 70, maxWidth: 1600);
+    if (f != null) setState(() => _photoPath = f.path);
+  }
+
+  bool get _canSave => _code != null && _c.text.trim().isNotEmpty;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text('Reason for Failed Delivery of ${widget.order.id}'),
-        content: TextField(
-          controller: _c,
-          maxLines: 4,
-          autofocus: true,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(hintText: 'e.g., Recipient not home...', border: OutlineInputBorder()),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            DropdownButtonFormField<FailReason>(
+              initialValue: _code,
+              decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder()),
+              items: [
+                for (final r in FailReason.values)
+                  DropdownMenuItem(value: r, child: Text(r.label)),
+              ],
+              onChanged: (v) => setState(() => _code = v),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _c,
+              maxLines: 3,
+              maxLength: 1000,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                  labelText: 'Details', hintText: 'e.g., Recipient not home...', border: OutlineInputBorder()),
+            ),
+            Row(children: [
+              Expanded(
+                child: Text(_photoPath == null ? 'Photo (optional)' : 'Photo attached ✓',
+                    style: Theme.of(context).textTheme.bodySmall),
+              ),
+              TextButton.icon(onPressed: _pick, icon: const Icon(Icons.photo_camera), label: const Text('Photo')),
+            ]),
+          ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600, foregroundColor: Colors.white),
-            onPressed: _c.text.trim().isEmpty ? null : () => Navigator.pop(context, _c.text.trim()),
+            onPressed: !_canSave
+                ? null
+                : () => Navigator.pop(
+                    context, FailResult(_c.text.trim(), reasonCode: _code!.wire, photoPath: _photoPath)),
             child: const Text('Save'),
           ),
         ],

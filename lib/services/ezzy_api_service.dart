@@ -108,9 +108,29 @@ class EzzyApiService implements ApiService {
   }
 
   @override
-  Future<Order> addFailureReason(String orderId, String reason) async {
-    final j = await _send('POST', 'driver/tasks/$orderId/complete/',
-        body: {'status': 'failed', 'notes': reason});
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng}) async {
+    // No photo: a plain JSON POST (keeps lat/lng as numbers). With a photo:
+    // switch to multipart so the evidence image rides along.
+    if (photoPath == null || photoPath.isEmpty) {
+      final j = await _send('POST', 'driver/tasks/$orderId/complete/', body: {
+        'status': 'failed',
+        'notes': reason,
+        if (reasonCode != null && reasonCode.isNotEmpty) 'reason_code': reasonCode,
+        if (lat != null) 'latitude': lat,
+        if (lng != null) 'longitude': lng,
+      });
+      return _orderFrom(j, orderId);
+    }
+    final fields = <String, String>{
+      'status': 'failed',
+      'notes': reason,
+      if (reasonCode != null && reasonCode.isNotEmpty) 'reason_code': reasonCode,
+      if (lat != null) 'latitude': '$lat',
+      if (lng != null) 'longitude': '$lng',
+    };
+    final j = await _sendMultipartFiles('driver/tasks/$orderId/complete/',
+        fields: fields, files: {'photo': photoPath});
     return _orderFrom(j, orderId);
   }
 

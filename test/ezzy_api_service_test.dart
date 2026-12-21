@@ -221,6 +221,38 @@ void main() {
     expect(o.status, OrderStatus.failed);
   });
 
+  test('fail with a reason code posts reason_code + notes (JSON, no photo)', () async {
+    late http.Request req;
+    final client = MockClient((r) async {
+      req = r;
+      return http.Response(jsonEncode({'task': {'id': 7, 'dl_task_status': 'failed'}}), 200);
+    });
+    await make(client, await authedSession())
+        .addFailureReason('7', 'Nobody answered', reasonCode: 'customer_not_home', lat: 25.1, lng: 51.2);
+    final b = jsonDecode(req.body) as Map;
+    expect(b['status'], 'failed');
+    expect(b['notes'], 'Nobody answered');
+    expect(b['reason_code'], 'customer_not_home');
+    expect(b['latitude'], 25.1);
+    expect(b['longitude'], 51.2);
+  });
+
+  test('fail with a photo switches to multipart and sends the photo file', () async {
+    late http.Request req;
+    final client = MockClient((r) async {
+      req = r;
+      return http.Response(jsonEncode({'task': {'id': 7, 'dl_task_status': 'failed'}}), 200);
+    });
+    await make(client, await authedSession())
+        .addFailureReason('7', 'Wrong address', reasonCode: 'wrong_address', photoPath: tempPhoto().path);
+    expect(req.url.toString(), '${base}driver/tasks/7/complete/');
+    expect(req.headers['content-type']!.contains('multipart/form-data'), isTrue);
+    expect(req.body.contains('name="status"'), isTrue);
+    expect(req.body.contains('name="reason_code"'), isTrue);
+    expect(req.body.contains('wrong_address'), isTrue);
+    expect(req.body.contains('name="photo"'), isTrue);
+  });
+
   test('sendLocation posts latitude/longitude/accuracy', () async {
     late http.Request req;
     final client = MockClient((r) async {

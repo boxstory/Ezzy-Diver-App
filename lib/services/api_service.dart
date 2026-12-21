@@ -54,7 +54,11 @@ abstract class ApiService {
       double? lat,
       double? lng});
 
-  Future<Order> addFailureReason(String orderId, String reason);
+  /// Marks the order failed with a free-text [reason]. [reasonCode] is one of
+  /// the backend's reason codes; [photoPath] an optional evidence photo; [lat]/
+  /// [lng] a best-effort GPS fix.
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng});
 
   /// [when] is a real local date and time (gap 8).
   Future<Order> postponeOrder(String orderId, DateTime when);

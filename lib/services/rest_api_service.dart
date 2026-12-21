@@ -93,8 +93,27 @@ class RestApiService implements ApiService {
       _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/status', body: {'status': status.wire}));
 
   @override
-  Future<Order> addFailureReason(String orderId, String reason) async =>
-      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/fail', body: {'reason': reason}));
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng}) async {
+    if (photoPath == null || photoPath.isEmpty) {
+      return _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/fail', body: {
+        'reason': reason,
+        if (reasonCode != null && reasonCode.isNotEmpty) 'reasonCode': reasonCode,
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+      }));
+    }
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('orders/${Uri.encodeComponent(orderId)}/fail'));
+      req.fields['reason'] = reason;
+      if (reasonCode != null && reasonCode.isNotEmpty) req.fields['reasonCode'] = reasonCode;
+      if (lat != null) req.fields['lat'] = '$lat';
+      if (lng != null) req.fields['lng'] = '$lng';
+      req.files.add(await http.MultipartFile.fromPath('photo', photoPath));
+      return req;
+    }
+    return _order(await _sendRaw(build, timeout: AppConfig.uploadTimeout));
+  }
 
   @override
   Future<Order> postponeOrder(String orderId, DateTime when) async =>

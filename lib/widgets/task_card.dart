@@ -155,8 +155,11 @@ class TaskCard extends StatelessWidget {
                     icon: const Icon(Icons.cancel),
                     label: const Text('Failed'),
                     onPressed: () async {
-                      final reason = await showFailureDialog(context, order);
-                      if (reason != null && context.mounted) _call(context, () => p.fail(order.id, reason));
+                      final r = await showFailureDialog(context, order);
+                      if (r != null && context.mounted) {
+                        _call(context, () => p.fail(order.id, r.reason,
+                            reasonCode: r.reasonCode, photoPath: r.photoPath));
+                      }
                     },
                   ),
                 ),

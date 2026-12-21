@@ -55,7 +55,11 @@ class PendingAction {
             signaturePath: data['signaturePath'] as String?,
             lat: (data['lat'] as num?)?.toDouble(),
             lng: (data['lng'] as num?)?.toDouble()),
-        'fail' => api.addFailureReason(orderId, data['reason'] as String),
+        'fail' => api.addFailureReason(orderId, data['reason'] as String,
+            reasonCode: data['reasonCode'] as String?,
+            photoPath: data['photoPath'] as String?,
+            lat: (data['lat'] as num?)?.toDouble(),
+            lng: (data['lng'] as num?)?.toDouble()),
         'postpone' => api.postponeOrder(orderId, DateTime.parse(data['when'] as String)),
         _ => throw ApiException(ApiErrorKind.unknown, 'Unknown action $type'),
       };

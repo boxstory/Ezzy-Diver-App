@@ -204,8 +204,19 @@ class OrdersProvider extends ChangeNotifier {
               paymentMethod: paymentMethod,
               completedAt: DateTime.now()));
 
-  Future<void> fail(String id, String reason) => _apply(id, 'fail', {'reason': reason},
-      _find(id).copyWith(status: OrderStatus.failed, failureReason: reason, completedAt: DateTime.now()));
+  Future<void> fail(String id, String reason,
+          {String? reasonCode, String? photoPath, double? lat, double? lng}) =>
+      _apply(
+          id,
+          'fail',
+          {
+            'reason': reason,
+            'reasonCode': reasonCode,
+            'photoPath': photoPath,
+            'lat': lat,
+            'lng': lng,
+          },
+          _find(id).copyWith(status: OrderStatus.failed, failureReason: reason, completedAt: DateTime.now()));
 
   Future<void> postpone(String id, DateTime when) => _apply(id, 'postpone', {'when': when.toIso8601String()},
       _find(id).copyWith(status: OrderStatus.postponed, deliveryWindow: TimeWindow(start: when)));
