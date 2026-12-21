@@ -9,6 +9,7 @@ import '../models/app_notification.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
+import '../models/parsed_address.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 
@@ -136,6 +137,13 @@ class MockApiService implements ApiService {
       ),
     );
     return _orders[i];
+  }
+
+  @override
+  Future<ParsedAddress> parseOrderAddress(String orderId, String text) async {
+    await _delay(300);
+    String? pick(String key) => RegExp('$key\\s*(\\d+)', caseSensitive: false).firstMatch(text)?.group(1);
+    return ParsedAddress(zone: pick('zone'), building: pick('building'), unit: pick('unit'), confidence: 0.8);
   }
 
   @override

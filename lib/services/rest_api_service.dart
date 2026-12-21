@@ -15,6 +15,7 @@ import '../models/app_notification.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
+import '../models/parsed_address.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -133,6 +134,12 @@ class RestApiService implements ApiService {
         if (building != null) 'building': building,
         if (unit != null) 'unit': unit,
       }));
+
+  @override
+  Future<ParsedAddress> parseOrderAddress(String orderId, String text) async {
+    final j = await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/parse', body: {'text': text});
+    return ParsedAddress.fromJson((j as Map).cast<String, dynamic>());
+  }
 
   @override
   Future<Order> addProofOfDelivery(String orderId, File photo,

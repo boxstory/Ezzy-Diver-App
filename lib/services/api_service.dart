@@ -9,6 +9,7 @@ import '../models/app_notification.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
+import '../models/parsed_address.dart';
 
 /// The contract between the app and any backend. See docs/API.md.
 ///
@@ -67,6 +68,10 @@ abstract class ApiService {
   /// sent; the server marks the place precision `by_driver`.
   Future<Order> editOrderLocation(String orderId,
       {double? lat, double? lng, String? zone, String? street, String? building, String? unit});
+
+  /// AI address-parse preview (nothing persisted). ONLINE-ONLY: never queued;
+  /// throws ApiException when offline, rate-limited (429) or AI is down (503).
+  Future<ParsedAddress> parseOrderAddress(String orderId, String text);
 
   /// End-of-day summary written by the server (gap 14).
   Future<String> dailyReport(DateTime day);

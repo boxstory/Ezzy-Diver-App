@@ -16,6 +16,7 @@ import '../models/app_notification.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
+import '../models/parsed_address.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -153,6 +154,12 @@ class EzzyApiService implements ApiService {
     // The legacy task API has no edit-location route (it exists only on the
     // /api/v1/orders/{id}/location driver API), like postpone.
     throw const ApiException(ApiErrorKind.validation, "Editing the location isn't supported by the server yet");
+  }
+
+  @override
+  Future<ParsedAddress> parseOrderAddress(String orderId, String text) async {
+    // Only the /api/v1/orders/{id}/parse driver API has this; no legacy route.
+    throw const ApiException(ApiErrorKind.validation, "Address parsing isn't supported by the server yet");
   }
 
   @override
