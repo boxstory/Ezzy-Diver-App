@@ -76,8 +76,16 @@ class MockApiService implements ApiService {
       {String? receivedBy,
       String? otp,
       bool codCollected = false,
-      int? codAmountCollected,
-      String? paymentMethod}) async {
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng}) async {
     await _delay(500);
     final i = _index(orderId);
     _orders[i] = _orders[i].copyWith(

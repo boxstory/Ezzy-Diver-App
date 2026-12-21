@@ -52,6 +52,11 @@ class TaskCard extends StatelessWidget {
     // Inherit the unified card treatment (soft elevation in light, border in
     // dark, radiusMd) from CardTheme instead of a hardcoded heavy elevation.
     return Card(
+      // TEMP DIAGNOSTIC — remove after confirming new code runs in emulator.
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: Colors.red, width: 4),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(EzzyColors.cardPadding),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -129,8 +134,16 @@ class TaskCard extends StatelessWidget {
                             receivedBy: r.receivedBy,
                             otp: r.otp,
                             codCollected: r.codCollected,
-                            codAmountCollected: r.codAmountCollected,
-                            paymentMethod: r.paymentMethod));
+                            collectedAmount: r.collectedAmount,
+                            paymentMethod: r.paymentMethod,
+                            paymentSplit: r.paymentSplit,
+                            paymentReference: r.paymentReference,
+                            feeUnpaidReason: r.feeUnpaidReason,
+                            refundPaid: r.refundPaid,
+                            refundAmount: r.refundAmount,
+                            signaturePath: r.signaturePath,
+                            lat: r.lat,
+                            lng: r.lng));
                       }
                     },
                   ),

@@ -25,14 +25,36 @@ class PendingAction {
         DateTime.parse(j['createdAt'] as String),
       );
 
+  /// The payment split is stored as a JSON string so it survives SharedPreferences;
+  /// accept a Map too, defensively. Empty/absent → null.
+  static Map<String, String>? _splitFrom(Object? raw) {
+    Object? decoded = raw;
+    if (raw is String) {
+      if (raw.isEmpty) return null;
+      decoded = jsonDecode(raw);
+    }
+    if (decoded is Map && decoded.isNotEmpty) {
+      return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
+    }
+    return null;
+  }
+
   Future<Order> run(ApiService api) => switch (type) {
         'start' => api.updateOrderStatus(orderId, OrderStatus.inProgress),
         'deliver' => api.addProofOfDelivery(orderId, File(data['path'] as String),
             receivedBy: data['receivedBy'] as String?,
             otp: data['otp'] as String?,
             codCollected: data['codCollected'] as bool? ?? false,
-            codAmountCollected: data['codAmountCollected'] as int?,
-            paymentMethod: data['paymentMethod'] as String?),
+            collectedAmount: data['collectedAmount'] as String?,
+            paymentMethod: data['paymentMethod'] as String?,
+            paymentSplit: _splitFrom(data['paymentSplit']),
+            paymentReference: data['paymentReference'] as String?,
+            feeUnpaidReason: data['feeUnpaidReason'] as String?,
+            refundPaid: data['refundPaid'] as bool? ?? false,
+            refundAmount: data['refundAmount'] as String?,
+            signaturePath: data['signaturePath'] as String?,
+            lat: (data['lat'] as num?)?.toDouble(),
+            lng: (data['lng'] as num?)?.toDouble()),
         'fail' => api.addFailureReason(orderId, data['reason'] as String),
         'postpone' => api.postponeOrder(orderId, DateTime.parse(data['when'] as String)),
         _ => throw ApiException(ApiErrorKind.unknown, 'Unknown action $type'),

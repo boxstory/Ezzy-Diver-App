@@ -8,18 +8,35 @@ class ProofResult {
   final String? receivedBy;
   final String? otp;
 
-  /// COD handover (only meaningful when the order carries COD).
+  /// COD handover (only meaningful when the order carries COD). Money is kept
+  /// as 2-decimal-place strings (QAR), never parsed to a double.
   final bool codCollected;
-  final int? codAmountCollected;
+  final String? collectedAmount;
   final String? paymentMethod;
+  final Map<String, String>? paymentSplit;
+  final String? paymentReference;
+  final String? feeUnpaidReason;
+  final bool refundPaid;
+  final String? refundAmount;
+  final String? signaturePath;
+  final double? lat;
+  final double? lng;
 
   const ProofResult(
     this.photoPath, {
     this.receivedBy,
     this.otp,
     this.codCollected = false,
-    this.codAmountCollected,
+    this.collectedAmount,
     this.paymentMethod,
+    this.paymentSplit,
+    this.paymentReference,
+    this.feeUnpaidReason,
+    this.refundPaid = false,
+    this.refundAmount,
+    this.signaturePath,
+    this.lat,
+    this.lng,
   });
 }
 
@@ -144,7 +161,7 @@ class _ProofDialogState extends State<_ProofDialog> {
                           receivedBy: _receivedBy.text.trim().isEmpty ? null : _receivedBy.text.trim(),
                           otp: _otp.text.trim().isEmpty ? null : _otp.text.trim(),
                           codCollected: _isCod && _codCollected,
-                          codAmountCollected: _isCod ? _parsedAmount : null,
+                          collectedAmount: _isCod ? _amount.text.trim() : null,
                           paymentMethod: _isCod ? _method : null),
                     ),
             child: const Text('Save'),

@@ -30,14 +30,29 @@ abstract class ApiService {
 
   /// Uploads the photo, then marks the order delivered (gap 7).
   /// [receivedBy] and [otp] are optional handover checks (gap B12).
-  /// For COD orders the backend requires [codCollected] with [codAmountCollected]
-  /// and a [paymentMethod] (cash/pos/fawran).
+  /// Money is recorded as 2-decimal-place strings (QAR), never floats:
+  /// [collectedAmount] is what the driver actually took; [paymentMethod]
+  /// (cash/pos/fawran) is required by the server when it is > 0. [paymentSplit]
+  /// maps methods to the amounts that make up [collectedAmount]; its values
+  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran.
+  /// [feeUnpaidReason] (seller_pays/customer_refused) applies when the delivery
+  /// fee was not collected. [refundPaid]/[refundAmount] record a refund handed
+  /// to the customer. [signaturePath] is an optional signature image. [lat]/[lng]
+  /// are a best-effort GPS fix captured at the door.
   Future<Order> addProofOfDelivery(String orderId, File photo,
       {String? receivedBy,
       String? otp,
       bool codCollected = false,
-      int? codAmountCollected,
-      String? paymentMethod});
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng});
 
   Future<Order> addFailureReason(String orderId, String reason);
 

@@ -168,8 +168,16 @@ class OrdersProvider extends ChangeNotifier {
           {String? receivedBy,
           String? otp,
           bool codCollected = false,
-          int? codAmountCollected,
-          String? paymentMethod}) =>
+          String? collectedAmount,
+          String? paymentMethod,
+          Map<String, String>? paymentSplit,
+          String? paymentReference,
+          String? feeUnpaidReason,
+          bool refundPaid = false,
+          String? refundAmount,
+          String? signaturePath,
+          double? lat,
+          double? lng}) =>
       _apply(
           id,
           'deliver',
@@ -178,8 +186,17 @@ class OrdersProvider extends ChangeNotifier {
             'receivedBy': receivedBy,
             'otp': otp,
             'codCollected': codCollected,
-            'codAmountCollected': codAmountCollected,
+            'collectedAmount': collectedAmount,
             'paymentMethod': paymentMethod,
+            // Stored as a JSON string so it survives SharedPreferences round-trips.
+            'paymentSplit': paymentSplit == null ? null : jsonEncode(paymentSplit),
+            'paymentReference': paymentReference,
+            'feeUnpaidReason': feeUnpaidReason,
+            'refundPaid': refundPaid,
+            'refundAmount': refundAmount,
+            'signaturePath': signaturePath,
+            'lat': lat,
+            'lng': lng,
           },
           _find(id).copyWith(
               status: OrderStatus.delivered,

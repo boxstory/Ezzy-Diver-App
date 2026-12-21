@@ -158,7 +158,7 @@ void main() {
     expect(posted, ['out_for_delivery']); // no accept retry on a hard failure
   });
 
-  test('deliver posts multipart to complete with COD fields', () async {
+  test('deliver posts multipart to complete with payment/refund/gps fields', () async {
     late http.Request req;
     final client = MockClient((r) async {
       req = r;
@@ -168,16 +168,33 @@ void main() {
       '7',
       tempPhoto(),
       codCollected: true,
-      codAmountCollected: 50,
-      paymentMethod: 'cash',
+      collectedAmount: '200.00',
+      paymentMethod: 'fawran',
+      paymentSplit: {'cash': '150.00', 'fawran': '50.00'},
+      paymentReference: 'FW-9',
+      feeUnpaidReason: 'seller_pays',
+      refundPaid: true,
+      refundAmount: '120.00',
+      lat: 25.28,
+      lng: 51.52,
     );
     expect(req.url.toString(), '${base}driver/tasks/7/complete/');
     expect(req.body.contains('name="status"'), isTrue);
     expect(req.body.contains('delivered'), isTrue);
     expect(req.body.contains('cod_collected'), isTrue);
-    expect(req.body.contains('cod_amount_collected'), isTrue);
-    expect(req.body.contains('50'), isTrue);
-    expect(req.body.contains('cash'), isTrue);
+    expect(req.body.contains('name="cod_amount_collected"'), isTrue);
+    expect(req.body.contains('200.00'), isTrue);
+    expect(req.body.contains('name="payment_method"'), isTrue);
+    expect(req.body.contains('fawran'), isTrue);
+    expect(req.body.contains('name="payment_split"'), isTrue);
+    expect(req.body.contains('name="payment_reference"'), isTrue);
+    expect(req.body.contains('FW-9'), isTrue);
+    expect(req.body.contains('name="fee_unpaid_reason"'), isTrue);
+    expect(req.body.contains('seller_pays'), isTrue);
+    expect(req.body.contains('name="refund_paid"'), isTrue);
+    expect(req.body.contains('name="refund_amount"'), isTrue);
+    expect(req.body.contains('name="latitude"'), isTrue);
+    expect(req.body.contains('25.28'), isTrue);
     expect(o.status, OrderStatus.delivered);
   });
 

@@ -124,8 +124,16 @@ class EzzyApiService implements ApiService {
       {String? receivedBy,
       String? otp,
       bool codCollected = false,
-      int? codAmountCollected,
-      String? paymentMethod}) async {
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng}) async {
     final fields = <String, String>{
       'status': 'delivered',
       'cod_collected': codCollected ? 'true' : 'false',
@@ -135,10 +143,21 @@ class EzzyApiService implements ApiService {
         .where((s) => s.isNotEmpty)
         .join(' ');
     if (note.isNotEmpty) fields['notes'] = note;
-    if (codAmountCollected != null) fields['cod_amount_collected'] = '$codAmountCollected';
+    // Money stays a string end to end — never parsed to a double here.
+    if (collectedAmount != null) fields['cod_amount_collected'] = collectedAmount;
     if (paymentMethod != null && paymentMethod.isNotEmpty) fields['payment_method'] = paymentMethod;
-    final j = await _sendMultipart('driver/tasks/$orderId/complete/',
-        fields: fields, filePath: photo.path, fileField: 'photo');
+    if (paymentSplit != null && paymentSplit.isNotEmpty) fields['payment_split'] = jsonEncode(paymentSplit);
+    if (paymentReference != null && paymentReference.isNotEmpty) fields['payment_reference'] = paymentReference;
+    if (feeUnpaidReason != null && feeUnpaidReason.isNotEmpty) fields['fee_unpaid_reason'] = feeUnpaidReason;
+    if (refundPaid) fields['refund_paid'] = 'true';
+    if (refundAmount != null && refundAmount.isNotEmpty) fields['refund_amount'] = refundAmount;
+    if (lat != null) fields['latitude'] = '$lat';
+    if (lng != null) fields['longitude'] = '$lng';
+    final files = <String, String>{
+      'photo': photo.path,
+      if (signaturePath != null && signaturePath.isNotEmpty) 'signature': signaturePath,
+    };
+    final j = await _sendMultipartFiles('driver/tasks/$orderId/complete/', fields: fields, files: files);
     return _orderFrom(j, orderId);
   }
 
@@ -425,25 +444,6 @@ class EzzyApiService implements ApiService {
       throw ApiException(ApiErrorKind.network, e.message);
     }
     return _decode(res, auth);
-  }
-
-  Future<Object?> _sendMultipart(String path,
-      {required Map<String, String> fields, required String filePath, required String fileField}) async {
-    final req = http.MultipartRequest('POST', _base.resolve(path));
-    req.headers.addAll(await _authHeaders(true));
-    req.fields.addAll(fields);
-    req.files.add(await http.MultipartFile.fromPath(fileField, filePath));
-    http.Response res;
-    try {
-      res = await http.Response.fromStream(await _client.send(req).timeout(AppConfig.uploadTimeout));
-    } on TimeoutException {
-      throw const ApiException(ApiErrorKind.timeout, 'Upload timed out');
-    } on SocketException catch (e) {
-      throw ApiException(ApiErrorKind.network, e.message);
-    } on http.ClientException catch (e) {
-      throw ApiException(ApiErrorKind.network, e.message);
-    }
-    return _decode(res, true);
   }
 
   /// Multipart POST with any number of optional files, keyed by form field.

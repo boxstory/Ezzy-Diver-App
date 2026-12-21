@@ -106,13 +106,35 @@ class RestApiService implements ApiService {
       {String? receivedBy,
       String? otp,
       bool codCollected = false,
-      int? codAmountCollected,
-      String? paymentMethod}) async {
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng}) async {
     Future<http.BaseRequest> build() async {
       final req = http.MultipartRequest('POST', _url('orders/${Uri.encodeComponent(orderId)}/proof'));
       req.files.add(await http.MultipartFile.fromPath('photo', photo.path));
       if (receivedBy != null && receivedBy.isNotEmpty) req.fields['receivedBy'] = receivedBy;
       if (otp != null && otp.isNotEmpty) req.fields['otp'] = otp;
+      req.fields['codCollected'] = codCollected ? 'true' : 'false';
+      // Money is sent as strings; never float-parsed.
+      if (collectedAmount != null) req.fields['collectedAmount'] = collectedAmount;
+      if (paymentMethod != null && paymentMethod.isNotEmpty) req.fields['paymentMethod'] = paymentMethod;
+      if (paymentSplit != null && paymentSplit.isNotEmpty) req.fields['paymentSplit'] = jsonEncode(paymentSplit);
+      if (paymentReference != null && paymentReference.isNotEmpty) req.fields['paymentReference'] = paymentReference;
+      if (feeUnpaidReason != null && feeUnpaidReason.isNotEmpty) req.fields['feeUnpaidReason'] = feeUnpaidReason;
+      if (refundPaid) req.fields['refundPaid'] = 'true';
+      if (refundAmount != null && refundAmount.isNotEmpty) req.fields['refundAmount'] = refundAmount;
+      if (lat != null) req.fields['lat'] = '$lat';
+      if (lng != null) req.fields['lng'] = '$lng';
+      if (signaturePath != null && signaturePath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('signature', signaturePath));
+      }
       return req;
     }
     return _order(await _sendRaw(build, timeout: AppConfig.uploadTimeout));
