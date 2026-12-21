@@ -148,12 +148,28 @@ class OrdersProvider extends ChangeNotifier {
       _replace(saved.copyWith(pendingSync: await _queue.hasPendingFor(orderId)));
     } on ApiException catch (e) {
       if (e.isRetryable || e.kind == ApiErrorKind.unauthorized) {
+        // Keep the change queued (retryable) or wait for re-auth.
         _messages.add(e.userMessage);
       } else {
         await _queue.remove(action.id);
-        _replace(previous);
-        _messages.add(e.userMessage);
-        if (e.kind == ApiErrorKind.conflict) unawaited(fetch(silent: true));
+        // Drop-and-reload on a 404 (order not found), a 403 (reassigned), or a
+        // 409 that says the order was cancelled; the order is gone from under
+        // the driver (spec §2.2, §5). Every other non-retryable failure rolls
+        // the optimistic change back and keeps the order. (An expired proof-photo
+        // 404 is a different path — it is handled by the image's errorBuilder and
+        // never reaches here.)
+        final cancelled =
+            e.kind == ApiErrorKind.conflict && e.message.toLowerCase().contains('cancelled');
+        if (e.kind == ApiErrorKind.forbidden || e.kind == ApiErrorKind.notFound || cancelled) {
+          orders = [for (final o in orders) if (o.id != orderId) o];
+          unawaited(_saveCache());
+          _messages.add(e.userMessage);
+          unawaited(fetch(silent: true));
+        } else {
+          _replace(previous);
+          _messages.add(e.userMessage);
+          if (e.kind == ApiErrorKind.conflict) unawaited(fetch(silent: true));
+        }
       }
     } finally {
       pendingCount = (await _queue.items()).length;
@@ -164,12 +180,59 @@ class OrdersProvider extends ChangeNotifier {
   Future<void> start(String id) =>
       _apply(id, 'start', {}, _find(id).copyWith(status: OrderStatus.inProgress, clearCompletedAt: true));
 
-  Future<void> deliver(String id, File photo, {String? receivedBy, String? otp}) =>
-      _apply(id, 'deliver', {'path': photo.path, 'receivedBy': receivedBy, 'otp': otp},
-      _find(id).copyWith(status: OrderStatus.delivered, proofOfDelivery: photo.path, completedAt: DateTime.now()));
+  Future<void> deliver(String id, File photo,
+          {String? receivedBy,
+          String? otp,
+          bool codCollected = false,
+          String? collectedAmount,
+          String? paymentMethod,
+          Map<String, String>? paymentSplit,
+          String? paymentReference,
+          String? feeUnpaidReason,
+          bool refundPaid = false,
+          String? refundAmount,
+          String? signaturePath,
+          double? lat,
+          double? lng}) =>
+      _apply(
+          id,
+          'deliver',
+          {
+            'path': photo.path,
+            'receivedBy': receivedBy,
+            'otp': otp,
+            'codCollected': codCollected,
+            'collectedAmount': collectedAmount,
+            'paymentMethod': paymentMethod,
+            // Stored as a JSON string so it survives SharedPreferences round-trips.
+            'paymentSplit': paymentSplit == null ? null : jsonEncode(paymentSplit),
+            'paymentReference': paymentReference,
+            'feeUnpaidReason': feeUnpaidReason,
+            'refundPaid': refundPaid,
+            'refundAmount': refundAmount,
+            'signaturePath': signaturePath,
+            'lat': lat,
+            'lng': lng,
+          },
+          _find(id).copyWith(
+              status: OrderStatus.delivered,
+              proofOfDelivery: photo.path,
+              paymentMethod: paymentMethod,
+              completedAt: DateTime.now()));
 
-  Future<void> fail(String id, String reason) => _apply(id, 'fail', {'reason': reason},
-      _find(id).copyWith(status: OrderStatus.failed, failureReason: reason, completedAt: DateTime.now()));
+  Future<void> fail(String id, String reason,
+          {String? reasonCode, String? photoPath, double? lat, double? lng}) =>
+      _apply(
+          id,
+          'fail',
+          {
+            'reason': reason,
+            'reasonCode': reasonCode,
+            'photoPath': photoPath,
+            'lat': lat,
+            'lng': lng,
+          },
+          _find(id).copyWith(status: OrderStatus.failed, failureReason: reason, completedAt: DateTime.now()));
 
   Future<void> postpone(String id, DateTime when) => _apply(id, 'postpone', {'when': when.toIso8601String()},
       _find(id).copyWith(status: OrderStatus.postponed, deliveryWindow: TimeWindow(start: when)));

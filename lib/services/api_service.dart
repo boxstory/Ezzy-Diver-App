@@ -1,5 +1,14 @@
 import 'dart:io';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 
 /// The contract between the app and any backend. See docs/API.md.
 ///
@@ -21,9 +30,35 @@ abstract class ApiService {
 
   /// Uploads the photo, then marks the order delivered (gap 7).
   /// [receivedBy] and [otp] are optional handover checks (gap B12).
-  Future<Order> addProofOfDelivery(String orderId, File photo, {String? receivedBy, String? otp});
+  /// Money is recorded as 2-decimal-place strings (QAR), never floats:
+  /// [collectedAmount] is what the driver actually took; [paymentMethod]
+  /// (cash/pos/fawran) is required by the server when it is > 0. [paymentSplit]
+  /// maps methods to the amounts that make up [collectedAmount]; its values
+  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran.
+  /// [feeUnpaidReason] (seller_pays/customer_refused) applies when the delivery
+  /// fee was not collected. [refundPaid]/[refundAmount] record a refund handed
+  /// to the customer. [signaturePath] is an optional signature image. [lat]/[lng]
+  /// are a best-effort GPS fix captured at the door.
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng});
 
-  Future<Order> addFailureReason(String orderId, String reason);
+  /// Marks the order failed with a free-text [reason]. [reasonCode] is one of
+  /// the backend's reason codes; [photoPath] an optional evidence photo; [lat]/
+  /// [lng] a best-effort GPS fix.
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng});
 
   /// [when] is a real local date and time (gap 8).
   Future<Order> postponeOrder(String orderId, DateTime when);
@@ -39,6 +74,99 @@ abstract class ApiService {
 
   /// Crash and error reports from the field (gap B13). Must never throw.
   Future<void> reportError(String message, String? stack);
+
+  // ---------- Phase 2: earnings / notifications / profile ----------
+
+  /// Earnings summary = dashboard (wallet + today) merged with
+  /// performance-metrics for [period] (week | month | all).
+  Future<DriverStats> getEarningsSummary({String period = 'month'});
+
+  /// Wallet transactions, newest first. Optional server filters.
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to});
+
+  /// Settlement periods, newest first. Optional [status] filter.
+  Future<List<Settlement>> getSettlements({String? status});
+
+  /// In-app notification feed + unread count.
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false});
+
+  /// Marks [ids] read, or all unread when [ids] is null. Returns the count marked.
+  Future<int> markNotificationsRead({List<int>? ids});
+
+  /// The signed-in driver's profile/identity.
+  Future<DriverProfile> getProfile();
+
+  /// Sets driver availability (offline/available/on_delivery/on_break/returning)
+  /// and returns the refreshed profile.
+  Future<DriverProfile> setAvailability(String availability);
+
+  // ---------- Phase 3: COD reconcile / detail / hub batches / documents ----------
+
+  /// Pending (collected-but-not-submitted) COD, with per-task breakdown.
+  Future<CodPending> getPendingCod();
+
+  /// Submits one task's collected COD to the office. Amount is decided by the
+  /// server, never sent by the client.
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes});
+
+  /// Submits several tasks' COD in one settlement. [paymentMethod] excludes
+  /// `pos` (bank/atm/fawran/cash only).
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes});
+
+  /// A single transaction with its detail-only [Transaction.notes].
+  Future<Transaction> getTransaction(String code);
+
+  /// A single settlement with its breakdown and nested transactions.
+  Future<Settlement> getSettlement(String code);
+
+  /// Hub pickup batches assigned to the driver.
+  Future<List<HubBatch>> getHubBatches();
+
+  /// One hub batch with its orders and notes.
+  Future<HubBatch> getHubBatch(int id);
+
+  /// Accepts an assigned hub batch (no-op body; only when status==assigned).
+  Future<void> acceptHubBatch(int id);
+
+  /// Advances a hub batch to the next [status]; returns the server's new status.
+  Future<String> updateHubBatchStatus(int id, String status);
+
+  /// Uploads (or updates) a driver document via multipart; returns the server's
+  /// `action` (created|updated).
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  });
+
+  /// Registers a new vehicle for the signed-in driver; returns the created
+  /// vehicle. [vehicleType] is one of the backend's VEHICLE_CHOICES values.
+  Future<DriverVehicle> addVehicle({
+    required String vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String vehicleStatus = 'active',
+  });
+
+  /// Updates one of the driver's own vehicles by [id]; returns the updated
+  /// vehicle. Only the given fields change.
+  Future<DriverVehicle> updateVehicle(
+    int id, {
+    String? vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String? vehicleStatus,
+  });
+
+  /// Uploads a new profile photo (avatar) from a local [photoPath] via
+  /// multipart; returns the stored photo URL.
+  Future<String> uploadAvatar(String photoPath);
 }
 
 class LocationPing {

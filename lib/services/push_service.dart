@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'api_service.dart';
 
 /// Push notifications for new or changed orders (gap B6).
@@ -17,17 +18,32 @@ class PushService {
   StreamSubscription<RemoteMessage>? _onOpened;
   StreamSubscription<String>? _onToken;
 
+  /// Test seams: supply a token without Firebase, and a message stream to
+  /// drive the orders-changed callback. Mirrors LocationService.debugPositionFetcher.
+  @visibleForTesting
+  Future<String?> Function()? debugTokenFetcher;
+  @visibleForTesting
+  Stream<RemoteMessage>? debugOnMessage;
+
   /// [onOrdersChanged] runs when a push says orders changed.
   Future<void> start(void Function() onOrdersChanged) async {
     try {
-      if (Firebase.apps.isEmpty) await Firebase.initializeApp();
-      final m = FirebaseMessaging.instance;
-      await m.requestPermission();
-      final token = await m.getToken();
+      final String? token;
+      final Stream<RemoteMessage> onMessage;
+      if (debugTokenFetcher != null) {
+        token = await debugTokenFetcher!();
+        onMessage = debugOnMessage ?? const Stream<RemoteMessage>.empty();
+      } else {
+        if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+        final m = FirebaseMessaging.instance;
+        await m.requestPermission();
+        token = await m.getToken();
+        _onToken = m.onTokenRefresh.listen((t) => _api.registerDevice(t, Platform.operatingSystem).catchError((_) {}));
+        _onOpened = FirebaseMessaging.onMessageOpenedApp.listen((_) => onOrdersChanged());
+        onMessage = FirebaseMessaging.onMessage;
+      }
       if (token != null) await _api.registerDevice(token, Platform.operatingSystem);
-      _onToken = m.onTokenRefresh.listen((t) => _api.registerDevice(t, Platform.operatingSystem).catchError((_) {}));
-      _onMessage = FirebaseMessaging.onMessage.listen((_) => onOrdersChanged());
-      _onOpened = FirebaseMessaging.onMessageOpenedApp.listen((_) => onOrdersChanged());
+      _onMessage = onMessage.listen((_) => onOrdersChanged());
       available = true;
     } catch (_) {
       available = false; // Firebase not configured yet: polling still works.

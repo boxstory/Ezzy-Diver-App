@@ -6,6 +6,15 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/order.dart';
+import '../models/driver_profile.dart';
+import '../models/driver_vehicle.dart';
+import '../models/transaction.dart';
+import '../models/settlement.dart';
+import '../models/driver_stats.dart';
+import '../models/app_notification.dart';
+import '../models/cod_pending.dart';
+import '../models/cod_submit_result.dart';
+import '../models/hub_batch.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -69,10 +78,12 @@ class RestApiService implements ApiService {
 
   @override
   Future<OrdersPage> getOrders({DateTime? from, DateTime? to, String? cursor, int limit = 50}) async {
+    // Blank/omitted paging params are never sent: a null date or an empty
+    // cursor means "not a filter", not an empty-string query value.
     final j = await _send('GET', 'driver/orders', query: {
       if (from != null) 'from': from.toUtc().toIso8601String(),
       if (to != null) 'to': to.toUtc().toIso8601String(),
-      if (cursor != null) 'cursor': cursor,
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       'limit': '$limit',
     }) as Map<String, dynamic>;
     final list = (j['orders'] as List).map((e) => Order.fromJson((e as Map).cast<String, dynamic>())).toList();
@@ -84,8 +95,27 @@ class RestApiService implements ApiService {
       _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/status', body: {'status': status.wire}));
 
   @override
-  Future<Order> addFailureReason(String orderId, String reason) async =>
-      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/fail', body: {'reason': reason}));
+  Future<Order> addFailureReason(String orderId, String reason,
+      {String? reasonCode, String? photoPath, double? lat, double? lng}) async {
+    if (photoPath == null || photoPath.isEmpty) {
+      return _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/fail', body: {
+        'reason': reason,
+        if (reasonCode != null && reasonCode.isNotEmpty) 'reasonCode': reasonCode,
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+      }));
+    }
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('orders/${Uri.encodeComponent(orderId)}/fail'));
+      req.fields['reason'] = reason;
+      if (reasonCode != null && reasonCode.isNotEmpty) req.fields['reasonCode'] = reasonCode;
+      if (lat != null) req.fields['lat'] = '$lat';
+      if (lng != null) req.fields['lng'] = '$lng';
+      req.files.add(await http.MultipartFile.fromPath('photo', photoPath));
+      return req;
+    }
+    return _order(await _sendRaw(build, timeout: AppConfig.uploadTimeout));
+  }
 
   @override
   Future<Order> postponeOrder(String orderId, DateTime when) async =>
@@ -93,12 +123,39 @@ class RestApiService implements ApiService {
           body: {'scheduledAt': when.toUtc().toIso8601String()}));
 
   @override
-  Future<Order> addProofOfDelivery(String orderId, File photo, {String? receivedBy, String? otp}) async {
+  Future<Order> addProofOfDelivery(String orderId, File photo,
+      {String? receivedBy,
+      String? otp,
+      bool codCollected = false,
+      String? collectedAmount,
+      String? paymentMethod,
+      Map<String, String>? paymentSplit,
+      String? paymentReference,
+      String? feeUnpaidReason,
+      bool refundPaid = false,
+      String? refundAmount,
+      String? signaturePath,
+      double? lat,
+      double? lng}) async {
     Future<http.BaseRequest> build() async {
       final req = http.MultipartRequest('POST', _url('orders/${Uri.encodeComponent(orderId)}/proof'));
       req.files.add(await http.MultipartFile.fromPath('photo', photo.path));
       if (receivedBy != null && receivedBy.isNotEmpty) req.fields['receivedBy'] = receivedBy;
       if (otp != null && otp.isNotEmpty) req.fields['otp'] = otp;
+      req.fields['codCollected'] = codCollected ? 'true' : 'false';
+      // Money is sent as strings; never float-parsed.
+      if (collectedAmount != null) req.fields['collectedAmount'] = collectedAmount;
+      if (paymentMethod != null && paymentMethod.isNotEmpty) req.fields['paymentMethod'] = paymentMethod;
+      if (paymentSplit != null && paymentSplit.isNotEmpty) req.fields['paymentSplit'] = jsonEncode(paymentSplit);
+      if (paymentReference != null && paymentReference.isNotEmpty) req.fields['paymentReference'] = paymentReference;
+      if (feeUnpaidReason != null && feeUnpaidReason.isNotEmpty) req.fields['feeUnpaidReason'] = feeUnpaidReason;
+      if (refundPaid) req.fields['refundPaid'] = 'true';
+      if (refundAmount != null && refundAmount.isNotEmpty) req.fields['refundAmount'] = refundAmount;
+      if (lat != null) req.fields['lat'] = '$lat';
+      if (lng != null) req.fields['lng'] = '$lng';
+      if (signaturePath != null && signaturePath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('signature', signaturePath));
+      }
       return req;
     }
     return _order(await _sendRaw(build, timeout: AppConfig.uploadTimeout));
@@ -139,9 +196,201 @@ class RestApiService implements ApiService {
     }
   }
 
+  // ---------- Phase 2 (generic REST shapes) ----------
+
+  @override
+  Future<DriverStats> getEarningsSummary({String period = 'month'}) async {
+    final dash = await _send('GET', 'driver/dashboard') as Map<String, dynamic>;
+    var stats = DriverStats.fromDashboard(dash);
+    final perf = await _send('GET', 'driver/performance-metrics', query: {'period': period});
+    if (perf is Map) stats = stats.withPerformance(perf.cast<String, dynamic>());
+    return stats;
+  }
+
+  @override
+  Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
+    final j = await _send('GET', 'driver/transactions', query: {
+      if (type != null) 'type': type,
+      if (from != null) 'start_date': _ymd(from),
+      if (to != null) 'end_date': _ymd(to),
+    });
+    return _txnList(j);
+  }
+
+  @override
+  Future<List<Settlement>> getSettlements({String? status}) async {
+    final j = await _send('GET', 'driver/settlements', query: {if (status != null) 'status': status});
+    final raw = (j is Map && j['settlements'] is List) ? j['settlements'] as List : (j as List? ?? const []);
+    return raw.map((e) => Settlement.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<NotificationsPage> getNotifications({bool unreadOnly = false}) async {
+    final j = await _send('GET', 'driver/notifications', query: {if (unreadOnly) 'unread': '1'});
+    return NotificationsPage.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<int> markNotificationsRead({List<int>? ids}) async {
+    final j = await _send('POST', 'driver/notifications/mark-read', body: {if (ids != null) 'ids': ids});
+    return (j is Map && j['marked_read'] is int) ? j['marked_read'] as int : (ids?.length ?? 0);
+  }
+
+  @override
+  Future<DriverProfile> getProfile() async =>
+      DriverProfile.fromJson((await _send('GET', 'driver/profile') as Map).cast<String, dynamic>());
+
+  @override
+  Future<DriverProfile> setAvailability(String availability) async {
+    await _send('POST', 'driver/status', body: {'availability': availability});
+    return getProfile();
+  }
+
+  // ---------- Phase 3 (generic REST shapes) ----------
+
+  @override
+  Future<CodPending> getPendingCod() async =>
+      CodPending.fromJson((await _send('GET', 'driver/cod/pending') as Map).cast<String, dynamic>());
+
+  @override
+  Future<CodSubmitResult> submitCod(int taskId,
+      {String paymentMethod = 'cash', String? notes}) async {
+    final j = await _send('POST', 'driver/cod/submit', body: {
+      'task_id': taskId,
+      'payment_method': paymentMethod,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.single((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
+      {String paymentMethod = 'cash', String? notes}) async {
+    final j = await _send('POST', 'driver/cod/submit-bulk', body: {
+      'task_ids': taskIds,
+      'payment_method': paymentMethod,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.bulk((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<Transaction> getTransaction(String code) async => Transaction.fromJson(
+      (await _send('GET', 'driver/transactions/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>());
+
+  @override
+  Future<Settlement> getSettlement(String code) async => Settlement.fromJson(
+      (await _send('GET', 'driver/settlements/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>());
+
+  @override
+  Future<List<HubBatch>> getHubBatches() async {
+    final j = await _send('GET', 'driver/hub-batches');
+    final raw = j is List ? j : (j is Map && j['batches'] is List ? j['batches'] as List : const []);
+    return raw.map((e) => HubBatch.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<HubBatch> getHubBatch(int id) async =>
+      HubBatch.fromJson((await _send('GET', 'driver/hub-batches/$id') as Map).cast<String, dynamic>());
+
+  @override
+  Future<void> acceptHubBatch(int id) async {
+    await _send('POST', 'driver/hub-batches/$id/accept', body: const {});
+  }
+
+  @override
+  Future<String> updateHubBatchStatus(int id, String status) async {
+    final j = await _send('POST', 'driver/hub-batches/$id/status', body: {'status': status});
+    final s = (j is Map ? j['status'] : null);
+    return s is String && s.isNotEmpty ? s : status;
+  }
+
+  @override
+  Future<String> uploadDocument({
+    required String documentType,
+    required String documentNo,
+    String? expiry,
+    String? frontPath,
+    String? backPath,
+  }) async {
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('driver/documents/upload'));
+      req.fields['document_type'] = documentType;
+      req.fields['document_no'] = documentNo;
+      if (expiry != null && expiry.isNotEmpty) req.fields['document_expiry_date'] = expiry;
+      if (frontPath != null && frontPath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('document_file', frontPath));
+      }
+      if (backPath != null && backPath.isNotEmpty) {
+        req.files.add(await http.MultipartFile.fromPath('document_file_back', backPath));
+      }
+      return req;
+    }
+    final j = await _sendRaw(build, timeout: AppConfig.uploadTimeout);
+    final action = (j is Map ? j['action'] : null);
+    return action is String && action.isNotEmpty ? action : 'created';
+  }
+
+  @override
+  Future<DriverVehicle> addVehicle({
+    required String vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String vehicleStatus = 'active',
+  }) async {
+    final j = await _send('POST', 'driver/vehicles', body: {
+      'vehicle_type': vehicleType,
+      if (vehicleNo != null) 'vehicle_no': vehicleNo,
+      if (vehicleModel != null) 'vehicle_model': vehicleModel,
+      if (vehicleColor != null) 'vehicle_color': vehicleColor,
+      'vehicle_status': vehicleStatus,
+    });
+    return DriverVehicle.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<DriverVehicle> updateVehicle(
+    int id, {
+    String? vehicleType,
+    String? vehicleNo,
+    String? vehicleModel,
+    String? vehicleColor,
+    String? vehicleStatus,
+  }) async {
+    final j = await _send('PATCH', 'driver/vehicles/$id', body: {
+      if (vehicleType != null) 'vehicle_type': vehicleType,
+      if (vehicleNo != null) 'vehicle_no': vehicleNo,
+      if (vehicleModel != null) 'vehicle_model': vehicleModel,
+      if (vehicleColor != null) 'vehicle_color': vehicleColor,
+      if (vehicleStatus != null) 'vehicle_status': vehicleStatus,
+    });
+    return DriverVehicle.fromJson((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<String> uploadAvatar(String photoPath) async {
+    Future<http.BaseRequest> build() async {
+      final req = http.MultipartRequest('POST', _url('driver/avatar'));
+      req.files.add(await http.MultipartFile.fromPath('photo', photoPath));
+      return req;
+    }
+    final j = await _sendRaw(build, timeout: AppConfig.uploadTimeout);
+    final url = (j is Map ? j['photo'] : null);
+    return url is String ? url : '';
+  }
+
   // ---------- plumbing ----------
 
   Order _order(Object? j) => Order.fromJson((j as Map).cast<String, dynamic>());
+
+  List<Transaction> _txnList(Object? j) {
+    final raw = (j is Map && j['transactions'] is List) ? j['transactions'] as List : (j as List? ?? const []);
+    return raw.map((e) => Transaction.fromJson((e as Map).cast<String, dynamic>())).toList();
+  }
+
+  String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   Uri _url(String path, [Map<String, String>? query]) =>
       _base.resolve(path).replace(queryParameters: (query == null || query.isEmpty) ? null : query);
@@ -208,6 +457,7 @@ class RestApiService implements ApiService {
       404 => ApiErrorKind.notFound,
       408 => ApiErrorKind.timeout,
       409 => ApiErrorKind.conflict,
+      429 => ApiErrorKind.rateLimited,
       >= 500 => ApiErrorKind.server,
       _ => ApiErrorKind.unknown,
     };

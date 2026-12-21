@@ -14,6 +14,7 @@ dependencies:
   flutter_secure_storage: ^9.2.2
   shared_preferences: ^2.3.2
   image_picker: ^1.1.2
+  mobile_scanner: ^5.2.3
   url_launcher: ^6.3.0
   intl: ^0.19.0
   geolocator: ^13.0.1
@@ -24,6 +25,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^4.0.0
+  # Used only by test/login_screen_test.dart to mock the url_launcher platform.
+  url_launcher_platform_interface: ^2.3.2
+  plugin_platform_interface: ^2.1.8
 
 flutter:
   uses-material-design: true

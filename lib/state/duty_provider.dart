@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../models/order.dart';
 import '../services/location_service.dart';
 
 /// On-duty switch. While on duty, the driver's location is shared (gap B4).
@@ -29,6 +30,10 @@ class DutyProvider extends ChangeNotifier {
     await prefs.setBool(_key, onDuty);
     notifyListeners();
   }
+
+  /// A best-effort one-shot GPS fix, for attaching to a proof/fail. Null when
+  /// unavailable; never throws.
+  Future<GeoPoint?> locationFix() => _location.currentFix();
 
   /// Pause GPS while the app is in the background, resume when it returns.
   Future<void> pause() => _location.stop();

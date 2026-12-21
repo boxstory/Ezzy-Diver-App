@@ -74,4 +74,37 @@ void main() {
       throwsA(isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.notFound)),
     );
   });
+
+  test('Collect.fromJson reads decimal strings and survives round-trip', () {
+    final c = Collect.fromJson({'amount': '250.00', 'cod': '250.00', 'fee': '0.00', 'currency': 'QAR'})!;
+    expect(c.amount, '250.00');
+    expect(c.cod, '250.00');
+    expect(c.fee, '0.00');
+    expect(c.currency, 'QAR');
+    expect(Collect.fromJson(c.toJson())!.fee, '0.00');
+  });
+
+  test('Order round-trips collect/refund/note losslessly', () {
+    final o = Order.fromJson({
+      'id': 'X1',
+      'recipient': {'name': 'A', 'phone': '+1'},
+      'dropoff': {'address': 'a', 'city': 'c', 'zip': 'z', 'window': {'label': null}},
+      'pickup': {'address': 'p', 'city': 'pc', 'zip': 'pz'},
+      'status': 'pending',
+      'items': const [],
+      'collect': {'amount': '250.00', 'cod': '250.00', 'fee': '0.00', 'currency': 'QAR'},
+      'refund': {'amount': '120.00', 'currency': 'QAR'},
+      'note': 'Call before arriving',
+    });
+    final back = Order.fromJson(o.toJson());
+    expect(back.collect!.amount, '250.00');
+    expect(back.refund!.amount, '120.00');
+    expect(back.note, 'Call before arriving');
+  });
+
+  test('Collect handles odd money strings and null without crashing', () {
+    expect(Collect.fromJson({'amount': '250', 'cod': '', 'fee': 'x', 'currency': 'QAR'})!.amount, '250');
+    expect(Collect.fromJson(null), isNull);
+    expect(Refund.fromJson(null), isNull);
+  });
 }

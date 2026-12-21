@@ -20,6 +20,9 @@ enum ApiErrorKind {
   /// The request was rejected as invalid (HTTP 400/422).
   validation,
 
+  /// Too many requests (HTTP 429). Not auto-retried: the driver backs off.
+  rateLimited,
+
   /// 5xx. Safe to retry later.
   server,
 
@@ -36,18 +39,34 @@ class ApiException implements Exception {
   bool get isRetryable =>
       kind == ApiErrorKind.network || kind == ApiErrorKind.timeout || kind == ApiErrorKind.server;
 
-  /// Short text suitable for a snackbar.
-  String get userMessage => switch (kind) {
-        ApiErrorKind.network => 'No internet connection. Your change is saved and will sync later.',
-        ApiErrorKind.timeout => 'The server is slow. Your change is saved and will sync later.',
-        ApiErrorKind.unauthorized => 'Your session has expired. Please sign in again.',
-        ApiErrorKind.forbidden => 'You are not allowed to do that.',
-        ApiErrorKind.notFound => 'This order no longer exists.',
-        ApiErrorKind.conflict => 'This order was changed by someone else. Refreshing.',
-        ApiErrorKind.validation => message,
-        ApiErrorKind.server => 'Server problem. Your change is saved and will sync later.',
-        ApiErrorKind.unknown => message,
-      };
+  /// Short text suitable for a snackbar. For the kinds the backend writes
+  /// driver-facing messages for (403 / 404 / 409 / 422 / 429), the server
+  /// `message` is shown verbatim when present; only network/timeout/server
+  /// (the retryable kinds) keep the friendly local copy.
+  String get userMessage {
+    final m = message.trim();
+    switch (kind) {
+      case ApiErrorKind.network:
+        return 'No internet connection. Your change is saved and will sync later.';
+      case ApiErrorKind.timeout:
+        return 'The server is slow. Your change is saved and will sync later.';
+      case ApiErrorKind.server:
+        return 'Server problem. Your change is saved and will sync later.';
+      case ApiErrorKind.unauthorized:
+        return 'Your session has expired. Please sign in again.';
+      case ApiErrorKind.forbidden:
+        return m.isNotEmpty ? m : 'You are not allowed to do that.';
+      case ApiErrorKind.notFound:
+        return m.isNotEmpty ? m : 'This order no longer exists.';
+      case ApiErrorKind.conflict:
+        return m.isNotEmpty ? m : 'This order was changed by someone else. Refreshing.';
+      case ApiErrorKind.rateLimited:
+        return m.isNotEmpty ? m : 'Too many requests. Please wait a moment and try again.';
+      case ApiErrorKind.validation:
+      case ApiErrorKind.unknown:
+        return message;
+    }
+  }
 
   @override
   String toString() => 'ApiException($kind, $statusCode): $message';
