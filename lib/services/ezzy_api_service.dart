@@ -510,6 +510,7 @@ class EzzyApiService implements ApiService {
       404 => ApiErrorKind.notFound,
       408 => ApiErrorKind.timeout,
       409 => ApiErrorKind.conflict,
+      429 => ApiErrorKind.rateLimited,
       >= 500 => ApiErrorKind.server,
       _ => ApiErrorKind.unknown,
     };

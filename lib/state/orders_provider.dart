@@ -148,12 +148,25 @@ class OrdersProvider extends ChangeNotifier {
       _replace(saved.copyWith(pendingSync: await _queue.hasPendingFor(orderId)));
     } on ApiException catch (e) {
       if (e.isRetryable || e.kind == ApiErrorKind.unauthorized) {
+        // Keep the change queued (retryable) or wait for re-auth.
         _messages.add(e.userMessage);
       } else {
         await _queue.remove(action.id);
-        _replace(previous);
-        _messages.add(e.userMessage);
-        if (e.kind == ApiErrorKind.conflict) unawaited(fetch(silent: true));
+        // Drop-and-reload on a 403, or a 409 that says the order was cancelled;
+        // the order is gone from under the driver. Every other non-retryable
+        // failure rolls the optimistic change back and keeps the order.
+        final cancelled =
+            e.kind == ApiErrorKind.conflict && e.message.toLowerCase().contains('cancelled');
+        if (e.kind == ApiErrorKind.forbidden || cancelled) {
+          orders = [for (final o in orders) if (o.id != orderId) o];
+          unawaited(_saveCache());
+          _messages.add(e.userMessage);
+          unawaited(fetch(silent: true));
+        } else {
+          _replace(previous);
+          _messages.add(e.userMessage);
+          if (e.kind == ApiErrorKind.conflict) unawaited(fetch(silent: true));
+        }
       }
     } finally {
       pendingCount = (await _queue.items()).length;
