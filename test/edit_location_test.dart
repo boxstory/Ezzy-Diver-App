@@ -1,10 +1,15 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezzy_delivery/models/order.dart';
 import 'package:ezzy_delivery/services/api_exception.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
+import 'package:ezzy_delivery/services/location_service.dart';
+import 'package:ezzy_delivery/state/duty_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
+import 'package:ezzy_delivery/widgets/task_detail_sheet.dart';
 
 class _OfflineApi extends MockApiService {
   @override
@@ -21,6 +26,53 @@ class _SpyApi extends MockApiService {
     call = {'id': orderId, 'lat': lat, 'lng': lng, 'zone': zone, 'street': street, 'building': building, 'unit': unit};
     return super.editOrderLocation(orderId, zone: zone);
   }
+}
+
+class _SpyOrders extends OrdersProvider {
+  _SpyOrders(super.api, super.queue);
+  final calls = <Map<String, Object?>>[];
+  @override
+  Future<void> editLocation(String id,
+      {double? lat, double? lng, String? zone, String? street, String? building, String? unit}) async {
+    calls.add({'id': id, 'zone': zone, 'street': street, 'building': building, 'unit': unit, 'lat': lat, 'lng': lng});
+  }
+}
+
+Order _ord(bool isCustomer) => Order(
+      id: 'ORD-1',
+      recipientName: 'Alya',
+      address: 'West Bay',
+      city: 'Doha',
+      zipCode: '38',
+      deliveryWindow: const TimeWindow(),
+      pickupAddress: 'Hub Street',
+      pickupCity: 'Doha',
+      pickupZipCode: '1',
+      pickupWindow: const TimeWindow(),
+      status: OrderStatus.inProgress,
+      items: const [],
+      dropoffPlace: Place(zone: '10', isCustomer: isCustomer),
+    );
+
+Future<_SpyOrders> _openSheet(WidgetTester tester, Order order) async {
+  final api = MockApiService();
+  final spy = _SpyOrders(api, OfflineQueue())..orders = [order];
+  await tester.pumpWidget(MultiProvider(
+    providers: [
+      ChangeNotifierProvider<OrdersProvider>.value(value: spy),
+      ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+    ],
+    child: MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => TextButton(onPressed: () => showTaskDetail(ctx, order), child: const Text('open')),
+        ),
+      ),
+    ),
+  ));
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
+  return spy;
 }
 
 void main() {
@@ -56,5 +108,31 @@ void main() {
         {'lat': 25.3, 'lng': 51.5, 'zone': '74', 'street': '5', 'building': '43', 'unit': null},
         DateTime.now()).run(api);
     expect(api.call, {'id': id, 'lat': 25.3, 'lng': 51.5, 'zone': '74', 'street': '5', 'building': '43', 'unit': null});
+  });
+
+  testWidgets('Edit Loc form submits zone/building via editLocation', (tester) async {
+    final spy = await _openSheet(tester, _ord(true));
+    await tester.tap(find.text('Edit Loc'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Zone'), '74');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Building'), '43');
+    // A provider-driven sheet rebuild must not wipe the form's typed state.
+    spy.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(find.text('74'), findsOneWidget);
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+    expect(spy.calls, hasLength(1));
+    expect(spy.calls.single['id'], 'ORD-1');
+    expect(spy.calls.single['zone'], '74');
+    expect(spy.calls.single['building'], '43');
+    expect(spy.calls.single['street'], isNull);
+    expect(spy.calls.single['lat'], isNull);
+    expect(find.text('Submit'), findsNothing);
+  });
+
+  testWidgets('Edit Loc button is absent for non-customer stops', (tester) async {
+    await _openSheet(tester, _ord(false));
+    expect(find.text('Edit Loc'), findsNothing);
   });
 }
