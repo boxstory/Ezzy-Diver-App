@@ -35,6 +35,7 @@ class _EditLocFormState extends State<EditLocForm> {
   late final TextEditingController _unit;
   GeoPoint? _fix;
   bool _locating = false;
+  String? _error;
 
   @override
   void initState() {
@@ -67,21 +68,34 @@ class _EditLocFormState extends State<EditLocForm> {
     return t.isEmpty ? null : t;
   }
 
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _useGps() async {
-    setState(() => _locating = true);
+    setState(() {
+      _locating = true;
+      _error = null;
+    });
     final fix = await context.read<DutyProvider>().locationFix();
     if (!mounted) return;
+    // Inline error: a SnackBar would render behind this modal sheet.
     setState(() {
       _locating = false;
-      if (fix != null) _fix = fix;
+      if (fix != null) {
+        _fix = fix;
+      } else {
+        _error = 'Could not get a GPS fix';
+      }
     });
-    if (fix == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not get a GPS fix')));
-    }
   }
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
+    if ([_zone, _street, _building, _unit].every((c) => _blankToNull(c) == null)) {
+      setState(() => _error = 'Enter at least one field to save');
+      return;
+    }
     context.read<OrdersProvider>().editLocation(
           widget.order.id,
           zone: _blankToNull(_zone),
@@ -131,6 +145,10 @@ class _EditLocFormState extends State<EditLocForm> {
               if (_fix != null)
                 Text('GPS captured', style: TextStyle(fontSize: 12.5, color: ez.textMuted)),
             ]),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: const TextStyle(fontSize: 13, color: EzzyColors.danger)),
+            ],
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
@@ -150,5 +168,6 @@ class _EditLocFormState extends State<EditLocForm> {
         decoration: InputDecoration(labelText: label, isDense: true),
         keyboardType: number ? TextInputType.number : TextInputType.text,
         validator: number ? _nonNegInt : null,
+        onChanged: (_) => _clearError(),
       );
 }

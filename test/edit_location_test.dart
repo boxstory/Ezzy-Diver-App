@@ -9,6 +9,7 @@ import 'package:ezzy_delivery/services/offline_queue.dart';
 import 'package:ezzy_delivery/services/location_service.dart';
 import 'package:ezzy_delivery/state/duty_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
+import 'package:ezzy_delivery/widgets/edit_loc_form.dart';
 import 'package:ezzy_delivery/widgets/task_detail_sheet.dart';
 
 class _OfflineApi extends MockApiService {
@@ -54,13 +55,19 @@ Order _ord(bool isCustomer) => Order(
       dropoffPlace: Place(zone: '10', isCustomer: isCustomer),
     );
 
-Future<_SpyOrders> _openSheet(WidgetTester tester, Order order) async {
+class _NoFixDuty extends DutyProvider {
+  _NoFixDuty(super.location);
+  @override
+  Future<GeoPoint?> locationFix() async => null;
+}
+
+Future<_SpyOrders> _openSheet(WidgetTester tester, Order order, {DutyProvider? duty}) async {
   final api = MockApiService();
   final spy = _SpyOrders(api, OfflineQueue())..orders = [order];
   await tester.pumpWidget(MultiProvider(
     providers: [
       ChangeNotifierProvider<OrdersProvider>.value(value: spy),
-      ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+      ChangeNotifierProvider<DutyProvider>(create: (_) => duty ?? DutyProvider(LocationService(api))),
     ],
     child: MaterialApp(
       home: Scaffold(
@@ -129,6 +136,39 @@ void main() {
     expect(spy.calls.single['street'], isNull);
     expect(spy.calls.single['lat'], isNull);
     expect(find.text('Submit'), findsNothing);
+  });
+
+  testWidgets('Edit Loc empty submit is blocked client-side with an inline message', (tester) async {
+    final spy = await _openSheet(tester, _ord(true));
+    await tester.tap(find.text('Edit Loc'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Zone'), '');
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+    expect(spy.calls, isEmpty);
+    expect(find.descendant(of: find.byType(EditLocForm), matching: find.text('Enter at least one field to save')),
+        findsOneWidget);
+    expect(find.text('Submit'), findsOneWidget); // form stays open
+    // Editing a field clears the message.
+    await tester.enterText(find.widgetWithText(TextFormField, 'Zone'), '7');
+    await tester.pump();
+    expect(find.text('Enter at least one field to save'), findsNothing);
+  });
+
+  testWidgets('Edit Loc GPS failure shows an inline error inside the form, not a SnackBar', (tester) async {
+    final spy = await _openSheet(tester, _ord(true), duty: _NoFixDuty(LocationService(MockApiService())));
+    expect(spy.calls, isEmpty);
+    await tester.tap(find.text('Edit Loc'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use my GPS'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(EditLocForm), matching: find.text('Could not get a GPS fix')),
+        findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    // Retrying clears then re-sets; editing a field clears it.
+    await tester.enterText(find.widgetWithText(TextFormField, 'Zone'), '8');
+    await tester.pump();
+    expect(find.text('Could not get a GPS fix'), findsNothing);
   });
 
   testWidgets('Edit Loc button is absent for non-customer stops', (tester) async {
