@@ -1,4 +1,5 @@
 import 'order.dart';
+import 'json_utils.dart';
 
 /// Maps a backend `DeliveryTask.dl_task_status` to the app's [OrderStatus].
 /// See the spec's status table. Unknown/early states fall back to `pending`.
@@ -43,13 +44,30 @@ Order taskToOrder(Map<String, dynamic> j) {
   final order = j['order'] is Map ? (j['order'] as Map) : const {};
   Object? field(String key) => j[key] ?? order[key];
   final date = j['dl_task_date'];
+
+  // Build the money the driver collects at the door. `cod_amount` is the
+  // seller's COD, `delivery_fee` is EZZY's fee, `total_collectable` (when the
+  // backend supplies it) is the single figure to ask for; otherwise sum the
+  // two in minor units so there is no float drift. Null when nothing is due.
+  final codRaw = field('cod_amount');
+  final totalRaw = field('total_collectable');
+  Collect? collect;
+  if (codRaw != null || totalRaw != null) {
+    final cod = money2(codRaw);
+    final fee = field('delivery_fee') != null ? money2(field('delivery_fee')) : '0.00';
+    final amount = totalRaw != null ? money2(totalRaw) : sumMoney([cod, fee]);
+    collect = Collect(amount: amount, cod: cod, fee: fee);
+  }
+  final refundRaw = field('refund_amount');
+  final refund = refundRaw == null ? null : Refund(amount: money2(refundRaw));
+
   return Order(
     id: str(j['id']),
     recipientName: str(field('customer_name')),
     recipientPhone: field('customer_phone')?.toString(),
     address: str(field('customer_address')),
-    city: '',
-    zipCode: '',
+    city: str(field('customer_city')),
+    zipCode: str(field('customer_zone')),
     location: null,
     deliveryWindow: TimeWindow(label: date?.toString()),
     pickupAddress: '',
@@ -59,7 +77,10 @@ Order taskToOrder(Map<String, dynamic> j) {
     pickupWindow: const TimeWindow(),
     status: mapTaskStatus(str(j['dl_task_status'])),
     items: const [],
-    codAmount: (field('cod_amount') as num?)?.toInt(),
+    codAmount: jintOrNull(field('cod_amount')),
+    collect: collect,
+    refund: refund,
+    note: field('office_note') as String? ?? field('notes') as String?,
     paymentMethod: field('payment_method') as String?,
     updatedAt: j['updated_at'] is String ? DateTime.tryParse(j['updated_at'] as String) : null,
   );

@@ -1,5 +1,53 @@
 import 'package:intl/intl.dart';
 
+import 'json_utils.dart';
+
+/// The money the driver collects at the door, kept as lossless decimal strings
+/// (QAR). [amount] is the single figure the driver asks for; [cod] is the
+/// seller's cash-on-delivery money and [fee] is EZZY's delivery fee.
+class Collect {
+  final String amount;
+  final String cod;
+  final String fee;
+  final String currency;
+  const Collect({
+    required this.amount,
+    required this.cod,
+    required this.fee,
+    this.currency = 'QAR',
+  });
+
+  static Collect? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return Collect(
+      amount: money2(j['amount']),
+      cod: money2(j['cod']),
+      fee: money2(j['fee']),
+      currency: (j['currency'] as String?) ?? 'QAR',
+    );
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'amount': amount, 'cod': cod, 'fee': fee, 'currency': currency};
+}
+
+/// Money the driver hands back to the customer (QAR), as a lossless string.
+class Refund {
+  final String amount;
+  final String currency;
+  const Refund({required this.amount, this.currency = 'QAR'});
+
+  static Refund? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return Refund(
+      amount: money2(j['amount']),
+      currency: (j['currency'] as String?) ?? 'QAR',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'amount': amount, 'currency': currency};
+}
+
 enum OrderStatus {
   pending('pending', 'Pending'),
   inProgress('in_progress', 'In Progress'),
@@ -105,6 +153,16 @@ class Order {
   /// Cash-on-delivery amount for this order (QAR); null or 0 when not COD.
   final int? codAmount;
 
+  /// What the driver collects at the door, as lossless decimal strings; null
+  /// when this order collects nothing.
+  final Collect? collect;
+
+  /// Money handed back to the customer, when any.
+  final Refund? refund;
+
+  /// A free-text note for the driver about this order (gate code, etc.).
+  final String? note;
+
   /// Payment method recorded at delivery (cash/pos/fawran), when known.
   final String? paymentMethod;
 
@@ -136,6 +194,9 @@ class Order {
     this.completedAt,
     this.failureReason,
     this.codAmount,
+    this.collect,
+    this.refund,
+    this.note,
     this.paymentMethod,
     this.proofOfDelivery,
     this.updatedAt,
@@ -150,6 +211,9 @@ class Order {
     DateTime? completedAt,
     String? failureReason,
     int? codAmount,
+    Collect? collect,
+    Refund? refund,
+    String? note,
     String? paymentMethod,
     String? proofOfDelivery,
     bool? pendingSync,
@@ -174,6 +238,9 @@ class Order {
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       failureReason: failureReason ?? this.failureReason,
       codAmount: codAmount ?? this.codAmount,
+      collect: collect ?? this.collect,
+      refund: refund ?? this.refund,
+      note: note ?? this.note,
       paymentMethod: paymentMethod ?? this.paymentMethod,
       proofOfDelivery: proofOfDelivery ?? this.proofOfDelivery,
       updatedAt: updatedAt,
@@ -207,6 +274,9 @@ class Order {
       completedAt: _date(j['completedAt']),
       failureReason: j['failureReason'] as String?,
       codAmount: (j['codAmount'] as num?)?.toInt(),
+      collect: Collect.fromJson(j['collect']),
+      refund: Refund.fromJson(j['refund']),
+      note: j['note'] as String?,
       paymentMethod: j['paymentMethod'] as String?,
       proofOfDelivery: j['proofUrl'] as String?,
       updatedAt: _date(j['updatedAt']),
@@ -236,6 +306,9 @@ class Order {
         'completedAt': completedAt?.toUtc().toIso8601String(),
         'failureReason': failureReason,
         'codAmount': codAmount,
+        'collect': collect?.toJson(),
+        'refund': refund?.toJson(),
+        'note': note,
         'paymentMethod': paymentMethod,
         'proofUrl': proofOfDelivery,
         'updatedAt': updatedAt?.toUtc().toIso8601String(),

@@ -90,6 +90,46 @@ void main() {
       expect(o.recipientName, '');
       expect(o.address, '');
     });
+
+    test('builds collect from cod_amount/delivery_fee, refund, note and zone', () {
+      final o = taskToOrder({
+        'id': 7,
+        'dl_task_status': 'assigned',
+        'cod_amount': 120,
+        'delivery_fee': 15,
+        'refund_amount': 30,
+        'office_note': 'Gate code 4411',
+        'customer_city': 'Al Sadd',
+        'customer_zone': '38',
+      });
+      expect(o.collect!.cod, '120');
+      expect(o.collect!.fee, '15');
+      expect(o.collect!.amount, '135.00');
+      expect(o.refund!.amount, '30');
+      expect(o.note, 'Gate code 4411');
+      expect(o.city, 'Al Sadd');
+      expect(o.zipCode, '38');
+    });
+
+    test('collect honours total_collectable when the backend supplies it', () {
+      final o = taskToOrder({
+        'id': 7,
+        'dl_task_status': 'assigned',
+        'cod_amount': '250.00',
+        'delivery_fee': '20.00',
+        'total_collectable': '270.00',
+      });
+      expect(o.collect!.amount, '270.00');
+      expect(o.collect!.cod, '250.00');
+      expect(o.collect!.fee, '20.00');
+    });
+
+    test('no cod leaves collect and refund null', () {
+      final o = taskToOrder({'id': 8, 'dl_task_status': 'assigned'});
+      expect(o.collect, isNull);
+      expect(o.refund, isNull);
+      expect(o.note, isNull);
+    });
   });
 
   test('Order round-trips codAmount and paymentMethod', () {
