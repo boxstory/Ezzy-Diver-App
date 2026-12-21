@@ -116,7 +116,7 @@ class TaskCard extends StatelessWidget {
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: SizedBox(height: 180, child: _proofImage(order.proofOfDelivery!)),
+              child: SizedBox(height: 180, child: _ProofImage(order)),
             ),
           ],
           // Postponed orders can be resumed, too (the web version left them stuck).
@@ -199,9 +199,46 @@ class TaskCard extends StatelessWidget {
     );
   }
 
-  Widget _proofImage(String src) => src.startsWith('http')
-      ? Image.network(src, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image))
-      : Image.file(File(src), fit: BoxFit.cover);
+}
+
+/// The signed `proofUrl` changes on every response and expires after 7 days
+/// (BACKEND_CHANGES §1e), so the image is keyed on the stable
+/// `order.id:updatedAt` — not the URL — to keep the widget (and any image
+/// cache) from reloading on every list refresh. If the link has expired and
+/// the image fails to load, it asks OrdersProvider for a fresh page exactly
+/// once, which returns a newly signed URL.
+class _ProofImage extends StatefulWidget {
+  const _ProofImage(this.order);
+  final Order order;
+  @override
+  State<_ProofImage> createState() => _ProofImageState();
+}
+
+class _ProofImageState extends State<_ProofImage> {
+  bool _refreshed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final src = widget.order.proofOfDelivery!;
+    final key = ValueKey('${widget.order.id}:${widget.order.updatedAt}');
+    if (!src.startsWith('http')) {
+      return Image.file(File(src), key: key, fit: BoxFit.cover);
+    }
+    return Image.network(
+      src,
+      key: key,
+      fit: BoxFit.cover,
+      errorBuilder: (ctx, _, __) {
+        if (!_refreshed) {
+          _refreshed = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) context.read<OrdersProvider>().fetch(silent: true);
+          });
+        }
+        return const Icon(Icons.broken_image);
+      },
+    );
+  }
 }
 
 class _Label extends StatelessWidget {
