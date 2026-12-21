@@ -110,6 +110,21 @@ void main() {
       expect(find.widgetWithText(TextField, 'Delivery code from customer (optional)'), findsOneWidget);
     });
 
+    testWidgets('amount field prefills collect.amount (cod + fee), not just cod', (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: ProofDialogBody(
+            order: orderWith(collect: const Collect(amount: '265.00', cod: '250.00', fee: '15.00')),
+            initialPhotoPath: '/tmp/p.jpg',
+          ),
+        ),
+      ));
+      await tester.pump();
+      // The collectable total is 265.00 (250 cod + 15 fee); the field must seed
+      // to that, not to the bare 250.00 cod.
+      expect(find.widgetWithText(TextField, '265.00'), findsOneWidget);
+    });
+
     testWidgets('zero collected shows the go-to-Fail hint', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(

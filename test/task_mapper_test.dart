@@ -130,6 +130,22 @@ void main() {
       expect(o.refund, isNull);
       expect(o.note, isNull);
     });
+
+    test('a zero COD (int 0) yields no collect so a non-COD order stays deliverable', () {
+      final o = taskToOrder({'id': 10, 'dl_task_status': 'assigned', 'cod_amount': 0});
+      expect(o.collect, isNull);
+    });
+
+    test('a "0.00" string COD also yields no collect', () {
+      final o = taskToOrder({'id': 11, 'dl_task_status': 'assigned', 'cod_amount': '0.00'});
+      expect(o.collect, isNull);
+    });
+
+    test('a fee-only collection (cod 0, fee > 0) still builds a collect', () {
+      final o = taskToOrder({'id': 12, 'dl_task_status': 'assigned', 'cod_amount': '0.00', 'delivery_fee': '15.00'});
+      expect(o.collect, isNotNull);
+      expect(o.collect!.amount, '15.00');
+    });
   });
 
   test('Order round-trips codAmount and paymentMethod', () {

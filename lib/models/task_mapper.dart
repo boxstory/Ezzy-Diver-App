@@ -56,7 +56,10 @@ Order taskToOrder(Map<String, dynamic> j) {
     final cod = money2(codRaw);
     final fee = field('delivery_fee') != null ? money2(field('delivery_fee')) : '0.00';
     final amount = totalRaw != null ? money2(totalRaw) : sumMoney([cod, fee]);
-    collect = Collect(amount: amount, cod: cod, fee: fee);
+    // Only a positive collectable is a COD: a Django DecimalField(default=0)
+    // serializes non-COD orders as `cod_amount: "0.00"`, and a non-null Collect
+    // there would seed the proof amount to 0 and make the order undeliverable.
+    if (amount != '0.00') collect = Collect(amount: amount, cod: cod, fee: fee);
   }
   final refundRaw = field('refund_amount');
   final refund = refundRaw == null ? null : Refund(amount: money2(refundRaw));

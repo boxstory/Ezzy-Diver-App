@@ -144,7 +144,9 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
   void initState() {
     super.initState();
     _photoPath = widget.initialPhotoPath;
-    _amount = TextEditingController(text: widget.initialAmount ?? _collect?.cod ?? '');
+    // Seed with the full collectable (cod + fee), the figure the driver is told
+    // to collect; editable down for a part payment (spec FLUTTER_CHANGES §1b).
+    _amount = TextEditingController(text: widget.initialAmount ?? _collect?.amount ?? '');
     _refund = TextEditingController(text: widget.order.refund?.amount ?? '');
   }
 

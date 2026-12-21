@@ -155,6 +155,18 @@ void main() {
       expect(p.orders.where((o) => o.id == 'ORD-X'), isEmpty);
     });
 
+    test('deliver 404 "Order not found." removes the order and reloads (spec §256)', () async {
+      final api = _ScriptApi()..deliverError = const ApiException(ApiErrorKind.notFound, 'Order not found.');
+      final p = await seeded(api);
+      final messages = <String>[];
+      p.messages.listen(messages.add);
+      api.serverOrders = []; // server no longer returns it
+      await p.deliver('ORD-X', File('x.jpg'), collectedAmount: '250.00', paymentMethod: 'cash', codCollected: true);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(p.orders.where((o) => o.id == 'ORD-X'), isEmpty);
+      expect(messages, contains('Order not found.'));
+    });
+
     test('deliver 409 "office changed" keeps the order in the list', () async {
       final api = _ScriptApi()
         ..deliverError =

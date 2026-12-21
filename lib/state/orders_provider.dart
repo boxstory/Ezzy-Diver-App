@@ -152,12 +152,15 @@ class OrdersProvider extends ChangeNotifier {
         _messages.add(e.userMessage);
       } else {
         await _queue.remove(action.id);
-        // Drop-and-reload on a 403, or a 409 that says the order was cancelled;
-        // the order is gone from under the driver. Every other non-retryable
-        // failure rolls the optimistic change back and keeps the order.
+        // Drop-and-reload on a 404 (order not found), a 403 (reassigned), or a
+        // 409 that says the order was cancelled; the order is gone from under
+        // the driver (spec §2.2, §5). Every other non-retryable failure rolls
+        // the optimistic change back and keeps the order. (An expired proof-photo
+        // 404 is a different path — it is handled by the image's errorBuilder and
+        // never reaches here.)
         final cancelled =
             e.kind == ApiErrorKind.conflict && e.message.toLowerCase().contains('cancelled');
-        if (e.kind == ApiErrorKind.forbidden || cancelled) {
+        if (e.kind == ApiErrorKind.forbidden || e.kind == ApiErrorKind.notFound || cancelled) {
           orders = [for (final o in orders) if (o.id != orderId) o];
           unawaited(_saveCache());
           _messages.add(e.userMessage);
