@@ -48,6 +48,68 @@ class Refund {
   Map<String, dynamic> toJson() => {'amount': amount, 'currency': currency};
 }
 
+String? _str(Object? v) {
+  if (v == null) return null;
+  final s = v is String ? v : v.toString();
+  return s.isEmpty ? null : s;
+}
+
+/// Structured address block (zone/street/building/...). zone/street/building
+/// may arrive as numbers or strings; both are stored as strings.
+class Place {
+  final String? zone, street, building, unit, area, precision;
+  final bool isCustomer;
+  const Place({
+    this.zone,
+    this.street,
+    this.building,
+    this.unit,
+    this.area,
+    this.precision,
+    this.isCustomer = false,
+  });
+
+  static Place? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return Place(
+      zone: _str(j['zone']),
+      street: _str(j['street']),
+      building: _str(j['building']),
+      unit: _str(j['unit']),
+      area: _str(j['area']),
+      precision: _str(j['precision']),
+      isCustomer: j['isCustomer'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'zone': zone,
+        'street': street,
+        'building': building,
+        'unit': unit,
+        'area': area,
+        'precision': precision,
+        'isCustomer': isCustomer,
+      };
+}
+
+/// The pickup store: its name and office phone (E.164) when known.
+class Store {
+  final String name;
+  final String? officePhone;
+  const Store({required this.name, this.officePhone});
+
+  static Store? fromJson(Object? j) {
+    if (j is! Map) return null;
+    return Store(
+      name: _str(j['name']) ?? '',
+      officePhone: _str(j['officePhone']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'name': name, 'officePhone': officePhone};
+}
+
 enum OrderStatus {
   pending('pending', 'Pending'),
   inProgress('in_progress', 'In Progress'),
@@ -175,6 +237,11 @@ class Order {
   /// True while a change is saved on the phone but not yet on the server (gap 11).
   final bool pendingSync;
 
+  /// Structured address blocks and pickup store (server-derived, optional).
+  final Place? dropoffPlace;
+  final Place? pickupPlace;
+  final Store? pickupStore;
+
   const Order({
     required this.id,
     required this.recipientName,
@@ -201,6 +268,9 @@ class Order {
     this.proofOfDelivery,
     this.updatedAt,
     this.pendingSync = false,
+    this.dropoffPlace,
+    this.pickupPlace,
+    this.pickupStore,
   });
 
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
@@ -245,6 +315,9 @@ class Order {
       proofOfDelivery: proofOfDelivery ?? this.proofOfDelivery,
       updatedAt: updatedAt,
       pendingSync: pendingSync ?? this.pendingSync,
+      dropoffPlace: dropoffPlace,
+      pickupPlace: pickupPlace,
+      pickupStore: pickupStore,
     );
   }
 
@@ -280,6 +353,9 @@ class Order {
       paymentMethod: j['paymentMethod'] as String?,
       proofOfDelivery: j['proofUrl'] as String?,
       updatedAt: _date(j['updatedAt']),
+      dropoffPlace: Place.fromJson(drop['place']),
+      pickupPlace: Place.fromJson(pick['place']),
+      pickupStore: Store.fromJson(pick['store']),
     );
   }
 
@@ -293,6 +369,7 @@ class Order {
           'zip': zipCode,
           'location': location?.toJson(),
           'window': deliveryWindow.toJson(),
+          'place': dropoffPlace?.toJson(),
         },
         'pickup': {
           'address': pickupAddress,
@@ -300,6 +377,8 @@ class Order {
           'zip': pickupZipCode,
           'location': pickupLocation?.toJson(),
           'window': pickupWindow.toJson(),
+          'place': pickupPlace?.toJson(),
+          'store': pickupStore?.toJson(),
         },
         'status': status.wire,
         'items': items.map((i) => i.toJson()).toList(),
