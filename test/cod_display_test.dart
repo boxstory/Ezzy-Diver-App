@@ -60,6 +60,9 @@ void main() {
       ),
     );
     await tester.pump();
+    // Detail (note, refund) lives in the bottom sheet opened by tapping the card.
+    await tester.tap(find.byType(TaskCard));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Collect'), findsWidgets);
     expect(find.textContaining('QAR 250.00'), findsWidgets);
     expect(find.textContaining('Gate code 4411'), findsOneWidget);

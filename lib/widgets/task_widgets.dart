@@ -1,0 +1,262 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../models/order.dart';
+import '../state/orders_provider.dart';
+import '../state/duty_provider.dart';
+import '../theme.dart';
+import 'fleet/fleet_widgets.dart';
+import 'dialogs.dart';
+
+// ── Launchers (shared by the task card and the detail sheet) ────────────────
+
+/// Uses exact coordinates when the backend sends them, otherwise the address.
+Future<void> openTaskMap(String address, GeoPoint? at) async {
+  final q = at != null ? '${at.lat},${at.lng}' : Uri.encodeComponent(address);
+  final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$q');
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
+/// Turn-by-turn directions in Google Maps (gap B5).
+Future<void> navigateTask(String address, GeoPoint? at) async {
+  final dest = at != null ? '${at.lat},${at.lng}' : Uri.encodeComponent(address);
+  final uri = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$dest&travelmode=driving');
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
+/// Turn-by-turn directions in Waze to exact coordinates.
+Future<void> wazeTo(GeoPoint at) async {
+  final uri = Uri.parse('https://waze.com/ul?ll=${at.lat},${at.lng}&navigate=yes');
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
+Future<void> callPhone(String phone) async {
+  await launchUrl(Uri(scheme: 'tel', path: phone));
+}
+
+/// Opens a WhatsApp chat. wa.me needs the full international number with no
+/// '+'; Qatar local numbers are 8 digits, so prepend the 974 country code.
+Future<void> whatsappPhone(String phone) async {
+  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  final intl = digits.length <= 8 ? '974$digits' : digits;
+  await launchUrl(Uri.parse('https://wa.me/$intl'), mode: LaunchMode.externalApplication);
+}
+
+/// Runs [action], showing a snackbar if it throws.
+Future<void> runGuarded(BuildContext context, Future<void> Function() action) async {
+  try {
+    await action();
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Update failed. Please try again.')));
+    }
+  }
+}
+
+// ── Lifecycle handlers ──────────────────────────────────────────────────────
+
+Future<void> taskStart(BuildContext context, Order order) async {
+  final p = context.read<OrdersProvider>();
+  await runGuarded(context, () => p.start(order.id));
+}
+
+Future<void> taskDeliver(BuildContext context, Order order) async {
+  final p = context.read<OrdersProvider>();
+  final duty = context.read<DutyProvider>();
+  final r = await showProofDialog(context, order);
+  if (r == null || !context.mounted) return;
+  final fix = await duty.locationFix();
+  if (!context.mounted) return;
+  runGuarded(context, () => p.deliver(order.id, File(r.photoPath),
+      receivedBy: r.receivedBy,
+      otp: r.otp,
+      codCollected: r.codCollected,
+      collectedAmount: r.collectedAmount,
+      paymentMethod: r.paymentMethod,
+      paymentSplit: r.paymentSplit,
+      paymentReference: r.paymentReference,
+      feeUnpaidReason: r.feeUnpaidReason,
+      refundPaid: r.refundPaid,
+      refundAmount: r.refundAmount,
+      signaturePath: r.signaturePath,
+      lat: r.lat ?? fix?.lat,
+      lng: r.lng ?? fix?.lng));
+}
+
+Future<void> taskFail(BuildContext context, Order order) async {
+  final p = context.read<OrdersProvider>();
+  final duty = context.read<DutyProvider>();
+  final r = await showFailureDialog(context, order);
+  if (r == null || !context.mounted) return;
+  final fix = await duty.locationFix();
+  if (!context.mounted) return;
+  runGuarded(context, () => p.fail(order.id, r.reason,
+      reasonCode: r.reasonCode,
+      photoPath: r.photoPath,
+      lat: fix?.lat,
+      lng: fix?.lng));
+}
+
+Future<void> taskPostpone(BuildContext context, Order order) async {
+  final p = context.read<OrdersProvider>();
+  final r = await showPostponeDialog(context, order);
+  if (r != null && context.mounted) runGuarded(context, () => p.postpone(order.id, r));
+}
+
+// ── Shared helper widgets ───────────────────────────────────────────────────
+
+/// A pickup/dropoff block: tone-coloured icon chip, a small label, the address
+/// title, an optional time subtitle, and a compact "Maps" action.
+class PartyRow extends StatelessWidget {
+  const PartyRow({
+    super.key,
+    required this.tone,
+    required this.icon,
+    required this.label,
+    required this.title,
+    this.subtitle,
+    this.onMap,
+  });
+  final FleetTone tone;
+  final IconData icon;
+  final String label;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ez = context.ez;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      FleetIconChip(icon, tone: tone),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          MiniLabel(label),
+          Text(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: ez.textStrong)),
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(subtitle!, style: TextStyle(fontSize: 12, color: ez.textMuted)),
+          ],
+        ]),
+      ),
+      if (onMap != null) ...[
+        const SizedBox(width: 8),
+        TextButton.icon(
+          onPressed: onMap,
+          icon: const Icon(Icons.map_outlined, size: 16),
+          label: const Text('Maps'),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      ],
+    ]);
+  }
+}
+
+/// A round, tinted quick-action button (call / WhatsApp).
+class CircleAction extends StatelessWidget {
+  const CircleAction({super.key, required this.icon, required this.tone, required this.onTap, this.tooltip});
+  final IconData icon;
+  final FleetTone tone;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.ez.isDark;
+    final (Color fg, Color bg) = switch (tone) {
+      FleetTone.success => (EzzyColors.success, EzzyColors.success.withValues(alpha: isDark ? 0.22 : 0.12)),
+      _ => (EzzyColors.info, EzzyColors.info.withValues(alpha: isDark ? 0.22 : 0.12)),
+    };
+    final btn = Material(
+      color: bg,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(width: 40, height: 40, child: Icon(icon, size: 20, color: fg)),
+      ),
+    );
+    return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+/// A small all-caps field label.
+class MiniLabel extends StatelessWidget {
+  const MiniLabel(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Text(
+        text.toUpperCase(),
+        style: TextStyle(
+            fontSize: 10.5, letterSpacing: 0.8, fontWeight: FontWeight.w700, color: context.ez.textMuted),
+      );
+}
+
+/// A tinted callout block with a coloured title (e.g. failure reason).
+class CalloutBlock extends StatelessWidget {
+  const CalloutBlock({super.key, required this.color, required this.title, required this.child});
+  final Color color;
+  final String title;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title.toUpperCase(),
+              style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11, letterSpacing: 0.5)),
+          const SizedBox(height: 4),
+          child,
+        ]),
+      );
+}
+
+/// The signed `proofUrl` changes on every response and expires after 7 days
+/// (BACKEND_CHANGES §1e), so the image is keyed on the stable
+/// `order.id:updatedAt` — not the URL — to keep the widget (and any image
+/// cache) from reloading on every list refresh. If the link has expired and
+/// the image fails to load, it asks OrdersProvider for a fresh page exactly
+/// once, which returns a newly signed URL.
+class ProofImage extends StatefulWidget {
+  const ProofImage(this.order, {super.key});
+  final Order order;
+  @override
+  State<ProofImage> createState() => _ProofImageState();
+}
+
+class _ProofImageState extends State<ProofImage> {
+  bool _refreshed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final src = widget.order.proofOfDelivery!;
+    final key = ValueKey('${widget.order.id}:${widget.order.updatedAt}');
+    if (!src.startsWith('http')) {
+      return Image.file(File(src), key: key, fit: BoxFit.cover);
+    }
+    return Image.network(
+      src,
+      key: key,
+      fit: BoxFit.cover,
+      errorBuilder: (ctx, _, __) {
+        if (!_refreshed) {
+          _refreshed = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) context.read<OrdersProvider>().fetch(silent: true);
+          });
+        }
+        return const Icon(Icons.broken_image);
+      },
+    );
+  }
+}
