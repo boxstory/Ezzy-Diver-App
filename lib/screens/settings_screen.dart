@@ -47,10 +47,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'Availability Status',
             icon: Icons.circle,
             child: Column(children: [
-              const Align(
+              Align(
                 alignment: Alignment.centerLeft,
                 child: Text('Set whether you are available for new deliveries.',
-                    style: TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+                    style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
               ),
               const SizedBox(height: 12),
               ..._choices.map((c) {

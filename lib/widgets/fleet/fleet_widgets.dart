@@ -60,8 +60,9 @@ class FleetCard extends StatelessWidget {
         color: ez.surface,
         borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
         border: Border.all(color: ez.surfaceBorder),
+        boxShadow: ez.shadow,
       ),
-      padding: padding ?? const EdgeInsets.all(16),
+      padding: padding ?? const EdgeInsets.all(EzzyColors.cardPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -103,10 +104,13 @@ class FleetStatTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           FleetIconChip(icon, tone: tone, size: 36),
-          const SizedBox(height: 10),
-          Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: ez.textStrong)),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 12, color: ez.textMuted)),
+          const SizedBox(height: 12),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: ez.textStrong)),
+          const SizedBox(height: 3),
+          Text(label,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ez.textMuted)),
         ],
       ),
     );
@@ -157,7 +161,7 @@ class FleetListItem extends StatelessWidget {
       borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
       child: Container(
         color: highlighted ? ez.highlightBg : null,
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
         child: Row(
           children: [
             FleetIconChip(icon, tone: tone),
@@ -194,9 +198,10 @@ class FleetWalletCard extends StatelessWidget {
   final Widget child;
   @override
   Widget build(BuildContext context) {
+    final isDark = context.ez.isDark;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(EzzyColors.space5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
         gradient: const LinearGradient(
@@ -204,6 +209,13 @@ class FleetWalletCard extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [EzzyColors.navy, EzzyColors.navyGradient],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: EzzyColors.navy.withValues(alpha: isDark ? 0.45 : 0.28),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: child,
     );
@@ -253,9 +265,9 @@ class SectionHeader extends StatelessWidget {
   final String title;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
         child: Text(title.toUpperCase(),
             style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: context.ez.textMuted)),
+                fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: context.ez.textMuted)),
       );
 }

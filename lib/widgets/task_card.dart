@@ -43,16 +43,17 @@ class TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.read<OrdersProvider>();
-    final muted = Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black54);
+    final ez = context.ez;
+    final muted = Theme.of(context).textTheme.bodyMedium?.copyWith(color: ez.textMuted);
     final pickup = '${order.pickupAddress}, ${order.pickupCity}';
     final dropoff = '${order.address}, ${order.city}';
     final n = order.itemCount;
 
+    // Inherit the unified card treatment (soft elevation in light, border in
+    // dark, radiusMd) from CardTheme instead of a hardcoded heavy elevation.
     return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(EzzyColors.cardPadding),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Text(order.id, style: TextStyle(color: Colors.yellow.shade800, fontWeight: FontWeight.w600)),
@@ -176,7 +177,12 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
-        child: Text(text, style: const TextStyle(fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w600, color: Colors.black45)),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: 11,
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w700,
+                color: context.ez.textMuted)),
       );
 }
 
@@ -188,13 +194,14 @@ class _Row extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
+    final ez = context.ez;
     final t = Text(text, style: onTap != null
-        ? const TextStyle(decoration: TextDecoration.underline, decorationColor: EzzyColors.navy)
-        : style);
+        ? TextStyle(decoration: TextDecoration.underline, decorationColor: ez.textStrong, color: ez.textStrong)
+        : (style ?? TextStyle(color: ez.textStrong)));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, size: 18, color: Colors.black38),
+        Icon(icon, size: 18, color: ez.textFaint),
         const SizedBox(width: 10),
         Expanded(child: onTap != null ? InkWell(onTap: onTap, child: t) : t),
       ]),

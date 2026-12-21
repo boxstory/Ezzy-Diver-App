@@ -15,7 +15,8 @@ void main() {
   });
 
   test('radii scale exposed', () {
-    expect(EzzyColors.radiusMd, 12.0);
-    expect(EzzyColors.radiusLg, 16.0);
+    // Softened for the subtle-elevation pass: cards read gently, not boxy.
+    expect(EzzyColors.radiusMd, 14.0);
+    expect(EzzyColors.radiusLg, 18.0);
   });
 }

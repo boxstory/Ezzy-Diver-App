@@ -75,9 +75,10 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
         Text('Hello${s.driverName.isNotEmpty ? ', ${s.driverName}' : ''} 👋',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: context.ez.textStrong)),
+            style: TextStyle(
+                fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: context.ez.textStrong)),
         const SizedBox(height: 4),
-        const Text("Here's your day at a glance.", style: TextStyle(color: EzzyColors.grey500)),
+        Text("Here's your day at a glance.", style: TextStyle(color: context.ez.textMuted)),
         const SizedBox(height: 16),
         _wallet(s),
         const SizedBox(height: 16),
@@ -137,9 +138,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: const Text('Earnings'),
           ),
           child: p.recent.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Text('No recent activity.', style: TextStyle(color: EzzyColors.grey500)))
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text('No recent activity.', style: TextStyle(color: context.ez.textMuted)))
               : Column(children: [
                   for (final t in p.recent)
                     Padding(
@@ -148,9 +149,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(t.typeDisplay,
-                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13.5, color: context.ez.textStrong)),
                             Text(dateTimeShort(t.createdAt),
-                                style: const TextStyle(fontSize: 11, color: EzzyColors.grey400)),
+                                style: TextStyle(fontSize: 11, color: context.ez.textFaint)),
                           ]),
                         ),
                         Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)} QR',
@@ -170,9 +172,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _mini(String value, String label) => MergeSemantics(
         child: Column(children: [
-          Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: context.ez.textStrong)),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: context.ez.textStrong)),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
+          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.ez.textMuted)),
         ]),
       );
 

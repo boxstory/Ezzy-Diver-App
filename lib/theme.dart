@@ -49,11 +49,32 @@ class EzzyColors {
   static const darkTextMuted = Color(0xFF94A3B8);
   static const darkTextFaint = Color(0xFF64748B);
 
-  // Radii
+  // Radii — radiusMd softened 12→14 so the new subtle elevation reads gently
+  // rather than boxy. radiusSm (buttons, chips, list-row ink) stays tight.
   static const radiusSm = 8.0;
-  static const radiusMd = 12.0;
-  static const radiusLg = 16.0;
+  static const radiusMd = 14.0;
+  static const radiusLg = 18.0;
   static const radiusFull = 999.0;
+
+  // Spacing scale — one rhythm for every screen (gaps, paddings, section runs).
+  static const space1 = 4.0;
+  static const space2 = 8.0;
+  static const space3 = 12.0;
+  static const space4 = 16.0;
+  static const space5 = 20.0;
+  static const space6 = 24.0;
+
+  // Card padding, nudged 16→18 so content breathes under the new elevation.
+  static const cardPadding = 18.0;
+
+  // Soft, brand-tinted elevation for LIGHT mode. Two layers (tight ambient +
+  // wider key) give a gentle lift without looking heavy. Dark mode uses no
+  // drop shadow — it reads muddy on dark surfaces — and leans on the border.
+  static const lightShadow = <BoxShadow>[
+    BoxShadow(color: Color(0x0D001F3F), blurRadius: 2, offset: Offset(0, 1)),
+    BoxShadow(color: Color(0x14001F3F), blurRadius: 10, offset: Offset(0, 4)),
+  ];
+  static const noShadow = <BoxShadow>[];
 }
 
 /// Mode-aware semantic tokens for surfaces, borders and text, so widgets read
@@ -69,6 +90,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
     required this.textMuted,
     required this.textFaint,
     required this.highlightBg,
+    required this.shadow,
     required this.isDark,
   });
 
@@ -79,6 +101,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
   final Color textMuted; // secondary text
   final Color textFaint; // timestamps, disabled, chevrons
   final Color highlightBg; // list-row highlight tint
+  final List<BoxShadow> shadow; // card/surface elevation (empty in dark)
   final bool isDark;
 
   static const light = EzzyTokens(
@@ -89,6 +112,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
     textMuted: EzzyColors.grey500,
     textFaint: EzzyColors.grey400,
     highlightBg: Color(0xFFFFFBEA),
+    shadow: EzzyColors.lightShadow,
     isDark: false,
   );
 
@@ -100,6 +124,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
     textMuted: EzzyColors.darkTextMuted,
     textFaint: EzzyColors.darkTextFaint,
     highlightBg: Color(0xFF2A2410),
+    shadow: EzzyColors.noShadow,
     isDark: true,
   );
 
@@ -112,6 +137,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
     Color? textMuted,
     Color? textFaint,
     Color? highlightBg,
+    List<BoxShadow>? shadow,
     bool? isDark,
   }) =>
       EzzyTokens(
@@ -122,6 +148,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
         textMuted: textMuted ?? this.textMuted,
         textFaint: textFaint ?? this.textFaint,
         highlightBg: highlightBg ?? this.highlightBg,
+        shadow: shadow ?? this.shadow,
         isDark: isDark ?? this.isDark,
       );
 
@@ -136,6 +163,7 @@ class EzzyTokens extends ThemeExtension<EzzyTokens> {
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       textFaint: Color.lerp(textFaint, other.textFaint, t)!,
       highlightBg: Color.lerp(highlightBg, other.highlightBg, t)!,
+      shadow: t < 0.5 ? shadow : other.shadow,
       isDark: t < 0.5 ? isDark : other.isDark,
     );
   }
@@ -166,12 +194,22 @@ ThemeData _buildTheme(Brightness brightness, EzzyTokens tokens) {
       backgroundColor: tokens.surface,
       foregroundColor: tokens.textStrong,
       elevation: 0,
-      scrolledUnderElevation: 1,
-      surfaceTintColor: tokens.surface,
+      scrolledUnderElevation: isDark ? 0 : 2,
+      shadowColor: EzzyColors.navy.withValues(alpha: 0.18),
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+        color: tokens.textStrong,
+      ),
     ),
     cardTheme: CardThemeData(
       color: tokens.surface,
-      elevation: 0,
+      // Light: a whisper of elevation; dark leans on the border instead.
+      elevation: isDark ? 0 : 1,
+      shadowColor: EzzyColors.navy.withValues(alpha: 0.22),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
         side: BorderSide(color: tokens.surfaceBorder),
@@ -186,6 +224,10 @@ ThemeData _buildTheme(Brightness brightness, EzzyTokens tokens) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: tokens.surface,
+      // Light: a soft lift separates the bar from content above it.
+      elevation: isDark ? 0 : 3,
+      shadowColor: EzzyColors.navy.withValues(alpha: 0.2),
+      surfaceTintColor: Colors.transparent,
       indicatorColor: (isDark ? Colors.white : EzzyColors.navy).withValues(alpha: 0.12),
       labelTextStyle: WidgetStateProperty.all(
         const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),

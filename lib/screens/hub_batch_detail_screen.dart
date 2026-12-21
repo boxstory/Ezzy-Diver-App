@@ -119,10 +119,10 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                     ],
                     const SizedBox(height: 8),
                     Row(children: [
-                      const Icon(Icons.inventory_2, size: 16, color: EzzyColors.grey500),
+                      Icon(Icons.inventory_2, size: 16, color: context.ez.textFaint),
                       const SizedBox(width: 6),
                       Text('${b.orderCount} orders',
-                          style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
+                          style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
                       const Spacer(),
                       Text('${amount2(b.driverEarnings)} QR',
                           style: const TextStyle(fontWeight: FontWeight.w700, color: EzzyColors.success)),

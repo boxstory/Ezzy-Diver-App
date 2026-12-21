@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/auth_provider.dart';
+import '../theme.dart';
 import '../widgets/ezzy_logo.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -43,7 +44,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 16),
                 Text('EZZY Delivery', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                const Text('WAY WISHES REACH YOU', style: TextStyle(color: Colors.black54)),
+                Text('WAY WISHES REACH YOU',
+                    style: TextStyle(color: context.ez.textMuted, letterSpacing: 1, fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 32),
                 Card(
                   child: Padding(
