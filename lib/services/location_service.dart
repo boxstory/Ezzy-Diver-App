@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import '../config.dart';
+import '../models/order.dart';
 import 'api_service.dart';
 
 enum LocationState { off, on, permissionDenied, servicesDisabled }
@@ -49,6 +51,26 @@ class LocationService {
     await _sub?.cancel();
     _sub = null;
     _lastSent = null;
+  }
+
+  /// Test seam: overrides how a one-shot position is read.
+  @visibleForTesting
+  Future<Position> Function()? debugPositionFetcher;
+
+  /// A best-effort one-shot GPS fix for proof/fail. Never throws: returns null
+  /// on a denied permission, disabled service, or timeout, so the caller can
+  /// simply omit the coordinates.
+  Future<GeoPoint?> currentFix({Duration timeout = const Duration(seconds: 8)}) async {
+    try {
+      final fetch = debugPositionFetcher ??
+          () => Geolocator.getCurrentPosition(
+                locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+              );
+      final p = await fetch().timeout(timeout);
+      return GeoPoint(p.latitude, p.longitude);
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> openSettings() => Geolocator.openAppSettings();

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
+import '../state/duty_provider.dart';
 import '../theme.dart';
 import 'status_badge.dart';
 import 'dialogs.dart';
@@ -128,23 +129,25 @@ class TaskCard extends StatelessWidget {
                     icon: const Icon(Icons.check_circle),
                     label: const Text('Delivered'),
                     onPressed: () async {
+                      final duty = context.read<DutyProvider>();
                       final r = await showProofDialog(context, order);
-                      if (r != null && context.mounted) {
-                        _call(context, () => p.deliver(order.id, File(r.photoPath),
-                            receivedBy: r.receivedBy,
-                            otp: r.otp,
-                            codCollected: r.codCollected,
-                            collectedAmount: r.collectedAmount,
-                            paymentMethod: r.paymentMethod,
-                            paymentSplit: r.paymentSplit,
-                            paymentReference: r.paymentReference,
-                            feeUnpaidReason: r.feeUnpaidReason,
-                            refundPaid: r.refundPaid,
-                            refundAmount: r.refundAmount,
-                            signaturePath: r.signaturePath,
-                            lat: r.lat,
-                            lng: r.lng));
-                      }
+                      if (r == null || !context.mounted) return;
+                      final fix = await duty.locationFix();
+                      if (!context.mounted) return;
+                      _call(context, () => p.deliver(order.id, File(r.photoPath),
+                          receivedBy: r.receivedBy,
+                          otp: r.otp,
+                          codCollected: r.codCollected,
+                          collectedAmount: r.collectedAmount,
+                          paymentMethod: r.paymentMethod,
+                          paymentSplit: r.paymentSplit,
+                          paymentReference: r.paymentReference,
+                          feeUnpaidReason: r.feeUnpaidReason,
+                          refundPaid: r.refundPaid,
+                          refundAmount: r.refundAmount,
+                          signaturePath: r.signaturePath,
+                          lat: r.lat ?? fix?.lat,
+                          lng: r.lng ?? fix?.lng));
                     },
                   ),
                 ),
@@ -155,11 +158,16 @@ class TaskCard extends StatelessWidget {
                     icon: const Icon(Icons.cancel),
                     label: const Text('Failed'),
                     onPressed: () async {
+                      final duty = context.read<DutyProvider>();
                       final r = await showFailureDialog(context, order);
-                      if (r != null && context.mounted) {
-                        _call(context, () => p.fail(order.id, r.reason,
-                            reasonCode: r.reasonCode, photoPath: r.photoPath));
-                      }
+                      if (r == null || !context.mounted) return;
+                      final fix = await duty.locationFix();
+                      if (!context.mounted) return;
+                      _call(context, () => p.fail(order.id, r.reason,
+                          reasonCode: r.reasonCode,
+                          photoPath: r.photoPath,
+                          lat: fix?.lat,
+                          lng: fix?.lng));
                     },
                   ),
                 ),
