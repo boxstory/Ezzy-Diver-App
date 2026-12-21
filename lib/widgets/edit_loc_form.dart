@@ -92,7 +92,7 @@ class _EditLocFormState extends State<EditLocForm> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    if ([_zone, _street, _building, _unit].every((c) => _blankToNull(c) == null)) {
+    if (_fix == null && [_zone, _street, _building, _unit].every((c) => _blankToNull(c) == null)) {
       setState(() => _error = 'Enter at least one field to save');
       return;
     }

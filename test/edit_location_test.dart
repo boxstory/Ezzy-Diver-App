@@ -56,9 +56,10 @@ Order _ord(bool isCustomer) => Order(
     );
 
 class _NoFixDuty extends DutyProvider {
-  _NoFixDuty(super.location);
+  _NoFixDuty(super.location, {this.fix});
+  final GeoPoint? fix;
   @override
-  Future<GeoPoint?> locationFix() async => null;
+  Future<GeoPoint?> locationFix() async => fix;
 }
 
 Future<_SpyOrders> _openSheet(WidgetTester tester, Order order, {DutyProvider? duty}) async {
@@ -153,6 +154,27 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Zone'), '7');
     await tester.pump();
     expect(find.text('Enter at least one field to save'), findsNothing);
+  });
+
+  testWidgets('Edit Loc GPS-only submit (all text blank) is allowed', (tester) async {
+    final spy = await _openSheet(tester, _ord(true),
+        duty: _NoFixDuty(LocationService(MockApiService()), fix: const GeoPoint(25.3, 51.5)));
+    await tester.tap(find.text('Edit Loc'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Zone'), '');
+    await tester.tap(find.text('Use my GPS'));
+    await tester.pumpAndSettle();
+    expect(find.text('GPS captured'), findsOneWidget);
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+    expect(spy.calls, hasLength(1));
+    expect(spy.calls.single['lat'], 25.3);
+    expect(spy.calls.single['lng'], 51.5);
+    expect(spy.calls.single['zone'], isNull);
+    expect(spy.calls.single['street'], isNull);
+    expect(spy.calls.single['building'], isNull);
+    expect(spy.calls.single['unit'], isNull);
+    expect(find.text('Submit'), findsNothing);
   });
 
   testWidgets('Edit Loc GPS failure shows an inline error inside the form, not a SnackBar', (tester) async {
