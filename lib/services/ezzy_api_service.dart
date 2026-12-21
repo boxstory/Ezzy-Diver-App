@@ -148,6 +148,14 @@ class EzzyApiService implements ApiService {
   }
 
   @override
+  Future<Order> editOrderLocation(String orderId,
+      {double? lat, double? lng, String? zone, String? street, String? building, String? unit}) async {
+    // The legacy task API has no edit-location route (it exists only on the
+    // /api/v1/orders/{id}/location driver API), like postpone.
+    throw const ApiException(ApiErrorKind.validation, "Editing the location isn't supported by the server yet");
+  }
+
+  @override
   Future<Order> addProofOfDelivery(String orderId, File photo,
       {String? receivedBy,
       String? otp,

@@ -118,6 +118,27 @@ class MockApiService implements ApiService {
   }
 
   @override
+  Future<Order> editOrderLocation(String orderId,
+      {double? lat, double? lng, String? zone, String? street, String? building, String? unit}) async {
+    await _delay(300);
+    final i = _index(orderId);
+    final cur = _orders[i].dropoffPlace;
+    _orders[i] = _orders[i].copyWith(
+      location: (lat != null && lng != null) ? GeoPoint(lat, lng) : null,
+      dropoffPlace: Place(
+        zone: zone ?? cur?.zone,
+        street: street ?? cur?.street,
+        building: building ?? cur?.building,
+        unit: unit ?? cur?.unit,
+        area: cur?.area,
+        precision: 'by_driver',
+        isCustomer: cur?.isCustomer ?? true,
+      ),
+    );
+    return _orders[i];
+  }
+
+  @override
   Future<String> dailyReport(DateTime day) async {
     await _delay(400);
     return localSummary(_orders.where((o) => o.status.isCompleted).toList());

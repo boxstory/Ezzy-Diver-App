@@ -63,6 +63,11 @@ abstract class ApiService {
   /// [when] is a real local date and time (gap 8).
   Future<Order> postponeOrder(String orderId, DateTime when);
 
+  /// Driver corrects the drop-off pin and/or address. Only non-null fields are
+  /// sent; the server marks the place precision `by_driver`.
+  Future<Order> editOrderLocation(String orderId,
+      {double? lat, double? lng, String? zone, String? street, String? building, String? unit});
+
   /// End-of-day summary written by the server (gap 14).
   Future<String> dailyReport(DateTime day);
 

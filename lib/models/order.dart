@@ -287,6 +287,8 @@ class Order {
     String? paymentMethod,
     String? proofOfDelivery,
     bool? pendingSync,
+    GeoPoint? location,
+    Place? dropoffPlace,
     bool clearCompletedAt = false,
   }) {
     return Order(
@@ -296,7 +298,7 @@ class Order {
       address: address,
       city: city,
       zipCode: zipCode,
-      location: location,
+      location: location ?? this.location,
       deliveryWindow: deliveryWindow ?? this.deliveryWindow,
       pickupAddress: pickupAddress,
       pickupCity: pickupCity,
@@ -315,7 +317,7 @@ class Order {
       proofOfDelivery: proofOfDelivery ?? this.proofOfDelivery,
       updatedAt: updatedAt,
       pendingSync: pendingSync ?? this.pendingSync,
-      dropoffPlace: dropoffPlace,
+      dropoffPlace: dropoffPlace ?? this.dropoffPlace,
       pickupPlace: pickupPlace,
       pickupStore: pickupStore,
     );

@@ -237,6 +237,28 @@ class OrdersProvider extends ChangeNotifier {
   Future<void> postpone(String id, DateTime when) => _apply(id, 'postpone', {'when': when.toIso8601String()},
       _find(id).copyWith(status: OrderStatus.postponed, deliveryWindow: TimeWindow(start: when)));
 
+  /// Driver corrects the drop-off pin/address. Optimistic: the place shows as
+  /// "By Driver" at once; the server response corrects it on sync.
+  Future<void> editLocation(String id,
+      {double? lat, double? lng, String? zone, String? street, String? building, String? unit}) {
+    final order = _find(id);
+    final cur = order.dropoffPlace;
+    final place = Place(
+        zone: zone ?? cur?.zone,
+        street: street ?? cur?.street,
+        building: building ?? cur?.building,
+        unit: unit ?? cur?.unit,
+        area: cur?.area,
+        precision: 'by_driver',
+        isCustomer: cur?.isCustomer ?? true);
+    return _apply(
+        id,
+        'edit_location',
+        {'lat': lat, 'lng': lng, 'zone': zone, 'street': street, 'building': building, 'unit': unit},
+        order.copyWith(
+            dropoffPlace: place, location: (lat != null && lng != null) ? GeoPoint(lat, lng) : null));
+  }
+
   /// Clears everything on logout so the next driver sees nothing of this one.
   Future<void> reset() async {
     stopAutoRefresh();

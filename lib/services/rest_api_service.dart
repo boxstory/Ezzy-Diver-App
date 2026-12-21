@@ -123,6 +123,18 @@ class RestApiService implements ApiService {
           body: {'scheduledAt': when.toUtc().toIso8601String()}));
 
   @override
+  Future<Order> editOrderLocation(String orderId,
+          {double? lat, double? lng, String? zone, String? street, String? building, String? unit}) async =>
+      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/location', body: {
+        if (lat != null) 'lat': lat,
+        if (lng != null) 'lng': lng,
+        if (zone != null) 'zone': zone,
+        if (street != null) 'street': street,
+        if (building != null) 'building': building,
+        if (unit != null) 'unit': unit,
+      }));
+
+  @override
   Future<Order> addProofOfDelivery(String orderId, File photo,
       {String? receivedBy,
       String? otp,

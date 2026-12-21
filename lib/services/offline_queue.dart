@@ -9,7 +9,7 @@ import 'api_service.dart';
 class PendingAction {
   final String id;
   final String orderId;
-  final String type; // start | deliver | fail | postpone
+  final String type; // start | deliver | fail | postpone | edit_location
   final Map<String, dynamic> data;
   final DateTime createdAt;
   const PendingAction(this.id, this.orderId, this.type, this.data, this.createdAt);
@@ -61,6 +61,13 @@ class PendingAction {
             lat: (data['lat'] as num?)?.toDouble(),
             lng: (data['lng'] as num?)?.toDouble()),
         'postpone' => api.postponeOrder(orderId, DateTime.parse(data['when'] as String)),
+        'edit_location' => api.editOrderLocation(orderId,
+            lat: (data['lat'] as num?)?.toDouble(),
+            lng: (data['lng'] as num?)?.toDouble(),
+            zone: data['zone'] as String?,
+            street: data['street'] as String?,
+            building: data['building'] as String?,
+            unit: data['unit'] as String?),
         _ => throw ApiException(ApiErrorKind.unknown, 'Unknown action $type'),
       };
 }
