@@ -6,6 +6,7 @@ import '../models/order.dart';
 import '../state/orders_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
+import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
 
 /// Pickup scan tab. The native app has no camera-barcode dependency, so this
@@ -181,7 +182,8 @@ class _OrderResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final orders = context.read<OrdersProvider>();
-    final cod = (order.codAmount ?? 0) > 0;
+    final cod = order.collect != null || (order.codAmount ?? 0) > 0;
+    final codStr = order.collect?.amount ?? '${order.codAmount ?? 0}';
     return FleetCard(
       title: order.recipientName.isEmpty ? order.id : order.recipientName,
       icon: Icons.local_shipping,
@@ -192,7 +194,7 @@ class _OrderResult extends StatelessWidget {
             FleetBadge(order.status.label,
                 tone: order.status == OrderStatus.inProgress ? FleetTone.info : FleetTone.neutral),
             const SizedBox(width: 8),
-            if (cod) FleetBadge('COD ${order.codAmount} QR', tone: FleetTone.warning),
+            if (cod) FleetBadge('COD ${qar(codStr)}', tone: FleetTone.warning),
           ]),
           const SizedBox(height: 10),
           _row(Icons.tag, order.id),

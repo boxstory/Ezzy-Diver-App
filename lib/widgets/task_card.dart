@@ -8,6 +8,7 @@ import '../state/duty_provider.dart';
 import '../theme.dart';
 import 'status_badge.dart';
 import 'dialogs.dart';
+import 'fmt.dart';
 
 class TaskCard extends StatelessWidget {
   const TaskCard({super.key, required this.order});
@@ -85,6 +86,14 @@ class TaskCard extends StatelessWidget {
           _Row(Icons.place, dropoff, onTap: () => _openMap(dropoff, order.location)),
           _Row(Icons.schedule, 'Delivery: ${order.deliveryWindow.display()}', style: muted),
           _Row(Icons.inventory_2, '$n item${n == 1 ? '' : 's'}', style: muted),
+          if (order.collect != null)
+            _Row(Icons.payments, 'Collect ${qar(order.collect!.amount)}',
+                style: TextStyle(color: Colors.amber.shade800, fontWeight: FontWeight.w700)),
+          if (order.refund != null)
+            _Row(Icons.undo, 'Refund ${qar(order.refund!.amount)}',
+                style: TextStyle(color: Colors.blue.shade700, fontWeight: FontWeight.w600)),
+          if (order.note != null && order.note!.isNotEmpty)
+            _Row(Icons.sticky_note_2, order.note!, style: muted),
           if (order.status.isActive)
             Align(
               alignment: Alignment.centerLeft,

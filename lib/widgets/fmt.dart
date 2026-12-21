@@ -1,5 +1,9 @@
 import 'package:intl/intl.dart';
 
+// The lossless money sum lives with the other money coercions; re-exported here
+// so screens can import it alongside the display helpers.
+export '../models/json_utils.dart' show sumMoney;
+
 /// Display helpers shared across the Phase 2 screens.
 ///
 /// Money arrives from the backend as display strings (`str(Decimal)`), e.g.

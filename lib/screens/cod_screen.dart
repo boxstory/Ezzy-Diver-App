@@ -34,7 +34,11 @@ class _CodScreenState extends State<CodScreen> {
     });
   }
 
-  bool _isCod(Order o) => (o.codAmount ?? 0) > 0;
+  bool _isCod(Order o) => o.collect != null || (o.codAmount ?? 0) > 0;
+
+  /// The authoritative amount string for an order: the decimal `collect` when
+  /// present, else the legacy integer COD.
+  String _codStr(Order o) => o.collect?.amount ?? '${o.codAmount ?? 0}';
 
   @override
   Widget build(BuildContext context) {
@@ -44,11 +48,12 @@ class _CodScreenState extends State<CodScreen> {
     final toCollect = orders.assigned.where(_isCod).toList();
     final collected =
         orders.completed.where((o) => o.status == OrderStatus.delivered && _isCod(o)).toList();
-    final collectedSum = collected.fold<int>(0, (s, o) => s + (o.codAmount ?? 0));
+    final collectedSum = sumMoney(collected.map(_codStr));
 
     // Prefer the backend's authoritative in-hand figure; fall back to the sum
-    // of recently collected COD when the dashboard hasn't loaded.
-    final inHand = home.stats?.codInHand ?? '$collectedSum';
+    // of recently collected COD (lossless, in minor units) when the dashboard
+    // hasn't loaded.
+    final inHand = home.stats?.codInHand ?? collectedSum;
     final toSettle = home.stats?.pendingCodCount ?? collected.length;
 
     return Scaffold(
@@ -125,7 +130,7 @@ class _CodScreenState extends State<CodScreen> {
                             tone: FleetTone.warning,
                             title: o.recipientName.isEmpty ? o.id : o.recipientName,
                             subtitle: o.address,
-                            trailing: Text('${o.codAmount} QR',
+                            trailing: Text(qar(_codStr(o)),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700, color: EzzyColors.warning)),
                           ),
@@ -144,7 +149,7 @@ class _CodScreenState extends State<CodScreen> {
                             tone: FleetTone.success,
                             title: o.recipientName.isEmpty ? o.id : o.recipientName,
                             subtitle: dateTimeShort(o.completedAt),
-                            trailing: Text('+${o.codAmount} QR',
+                            trailing: Text('+${qar(_codStr(o))}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700, color: EzzyColors.success)),
                           ),
