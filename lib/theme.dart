@@ -237,5 +237,10 @@ ThemeData _buildTheme(Brightness brightness, EzzyTokens tokens) {
   );
 }
 
-final ezzyTheme = _buildTheme(Brightness.light, EzzyTokens.light);
-final ezzyDarkTheme = _buildTheme(Brightness.dark, EzzyTokens.dark);
+// Getters (not top-level `final`s): a `final` is initialized once at startup
+// and is NOT re-run by hot reload, so theme edits only appeared after a full
+// restart. Built on access, they pick up edits on the next hot reload. They're
+// read only when [EzzyApp] rebuilds (a theme-mode change), so recomputing is
+// negligible.
+ThemeData get ezzyTheme => _buildTheme(Brightness.light, EzzyTokens.light);
+ThemeData get ezzyDarkTheme => _buildTheme(Brightness.dark, EzzyTokens.dark);
