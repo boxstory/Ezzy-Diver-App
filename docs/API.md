@@ -40,14 +40,21 @@ The `/orders/{id}/proof` multipart request may also carry the optional text fiel
   "recipient": {"name":"John Doe","phone":"+15550000001"},
   "dropoff": {"address":"123 Maple Street","city":"Springfield","zip":"12345",
               "location":{"lat":39.78,"lng":-89.65},
-              "window":{"start":"2026-12-19T10:00:00Z","end":"2026-12-19T12:00:00Z","label":null}},
+              "window":{"start":"2026-12-19T10:00:00Z","end":"2026-12-19T12:00:00Z","label":null},
+              "place":{"zone":55,"street":null,"building":12,"unit":null,"area":"Al Sadd",
+                       "precision":"by_staff","isCustomer":true}},
   "pickup":  {"address":"100 Main St","city":"Springfield","zip":"12345","location":null,
-              "window":{"start":"2026-12-19T08:00:00Z","end":"2026-12-19T09:00:00Z"}},
+              "window":{"start":"2026-12-19T08:00:00Z","end":"2026-12-19T09:00:00Z"},
+              "place":{"zone":38,"street":850,"building":12,"unit":null,"area":"Al Sadd",
+                       "precision":null,"isCustomer":false},
+              "store":{"name":"Main Store","officePhone":"+97444123456"}},
   "status":"pending",
   "items":[{"name":"Large Box","quantity":1}],
   "completedAt":null, "failureReason":null, "proofUrl":null,
   "updatedAt":"2026-12-19T07:00:00Z" }
 ```
+`dropoff.place`, `pickup.place` and `pickup.store` are additive and optional: `address` stays the flattened text, and older app builds ignore the new fields. `place` holds the structured parts (`zone`, `street`, `building`, `unit`, `area`; each `null` when blank). `precision` is the order's pin accuracy (`exact`, `by_staff`, `by_driver`, `zone_center`, `ai_estimate`, `by_customer` or `null`) and is only set on a customer `dropoff.place`. `isCustomer` is false when that end of the trip is not the customer's address (a return to the client, a hub). `store.name` is the pickup label and `store.officePhone` the seller's office number in E.164, or `null`.
+
 `status` is one of: `pending`, `in_progress`, `delivered`, `failed`, `postponed`.
 
 ## Server rules (must have)
