@@ -8,6 +8,7 @@ import '../state/duty_provider.dart';
 import '../theme.dart';
 import 'fleet/fleet_widgets.dart';
 import 'status_badge.dart';
+import 'zone_grid.dart';
 import 'dialogs.dart';
 import 'fmt.dart';
 
@@ -139,6 +140,14 @@ class TaskCard extends StatelessWidget {
             subtitle: order.deliveryWindow.display() == '-' ? null : 'Delivery ${order.deliveryWindow.display()}',
             onMap: () => _openMap(dropoff, order.location),
           ),
+          if (order.dropoffPlace != null) ...[
+            const SizedBox(height: 8),
+            if (precisionChip(order.dropoffPlace!.precision) != null) ...[
+              Align(alignment: Alignment.centerLeft, child: precisionChip(order.dropoffPlace!.precision)!),
+              const SizedBox(height: 6),
+            ],
+            ZoneGrid(order.dropoffPlace!),
+          ],
 
           const SizedBox(height: 14),
           Divider(height: 1, color: ez.surfaceBorder),
