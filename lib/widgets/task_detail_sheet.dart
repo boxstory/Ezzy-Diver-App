@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
 import '../theme.dart';
+import 'ai_parse_flow.dart';
 import 'edit_loc_form.dart';
 import 'fleet/fleet_widgets.dart';
 import 'fmt.dart';
@@ -131,11 +132,18 @@ class TaskDetailSheet extends StatelessWidget {
           if (order.dropoffPlace!.isCustomer)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.edit_location_alt, size: 18),
-                label: const Text('Edit Loc'),
-                onPressed: () => showEditLocForm(context, order),
-              ),
+              child: Wrap(spacing: 4, children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_location_alt, size: 18),
+                  label: const Text('Edit Loc'),
+                  onPressed: () => showEditLocForm(context, order),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.auto_awesome, size: 18),
+                  label: const Text('AI Parse'),
+                  onPressed: () => showAiParseFlow(context, order),
+                ),
+              ]),
             ),
         ],
         if (order.location != null) ...[
