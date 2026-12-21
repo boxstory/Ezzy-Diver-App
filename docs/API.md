@@ -26,6 +26,7 @@ Errors: use the right HTTP status (400/422 validation, 401 bad or expired token,
 | POST | `/orders/{id}/fail` | `{reason}` | `Order` |
 | POST | `/orders/{id}/postpone` | `{scheduledAt}` | `Order` |
 | POST | `/orders/{id}/location` | `{lat?, lng?, zone?, street?, building?, unit?}` | `Order` (`dropoff.place.precision` is `by_driver`) |
+| POST | `/orders/{id}/parse` | `{text}` | `{zone, street, building, unit, area, confidence}` (preview only, nothing saved) |
 | GET | `/driver/reports/daily?date=YYYY-MM-DD` | none | `{report: string}` |
 | POST | `/driver/location` | `{lat, lng, accuracy, at}` | 204. Sent at most once a minute while on duty |
 | POST | `/driver/devices` | `{token, platform}` | 204. FCM push token |
@@ -66,6 +67,12 @@ On a `collect_from_customer` leg, `pickup.store.name` is the customer's name (no
 - The server writes the given fields to the order and sets the order's pin accuracy to `by_driver`, so the returned `dropoff.place.precision` is `by_driver`. Fields not sent are left as they are. It also records a "Location Updated" entry in the order's history.
 - `unit` is saved on the order's customer address row; if the order has none, `unit` is accepted and ignored.
 - Rules: 403 if the order is not the driver's; 409 if it is delivered, failed or cancelled, or if this stop is not the customer's address (a return to the client or a collection); 422 for a bad value. Sending the same body again returns 200 with the same order and adds no second history entry.
+
+**`POST /orders/{id}/parse`** (AI address parse): reads free text such as `"building 43 zone 74"` and returns the address parts so the driver can review them.
+- Body: `{ "text": "<address text>" }`.
+- 200: `{ "zone": "74", "street": null, "building": "43", "unit": null, "area": null, "confidence": 0.8 }`. Each part is a string, or `null` when the parser found nothing. `confidence` is 0 to 1.
+- Preview only: nothing is written to the order. The app shows the parts, and the driver confirms by sending them to `POST /orders/{id}/location`.
+- Rules: 403 if the order is not the driver's; 422 if `text` is missing or blank; 429 after 10 parses in one minute for the same driver; 503 `{message}` if the parser fails or is unavailable (the app falls back to manual entry).
 
 ## Server rules (must have)
 The app can be bypassed, so the server must enforce these itself (gap A16):
