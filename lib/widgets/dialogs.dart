@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/order.dart';
-import '../models/json_utils.dart';
 import 'fmt.dart';
 
 class ProofResult {
