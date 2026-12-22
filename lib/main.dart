@@ -21,6 +21,7 @@ import 'state/profile_provider.dart';
 import 'state/theme_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_shell.dart';
+import 'screens/splash_screen.dart';
 import 'theme.dart';
 
 void main() async {
@@ -69,7 +70,7 @@ class EzzyApp extends StatelessWidget {
       home: Consumer<AuthProvider>(
         builder: (context, auth, _) {
           if (auth.isRestoring) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            return const EzzySplash();
           }
           return auth.user == null ? const LoginScreen() : const HomeShell();
         },
