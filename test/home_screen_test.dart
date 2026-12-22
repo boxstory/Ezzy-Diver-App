@@ -37,5 +37,7 @@ void main() {
     expect(find.text('Recent Activity'), findsOneWidget);
     // mock seeds at least one transaction
     expect(find.textContaining('QAR'), findsWidgets);
+    // Premium: the greeting carries no platform emoji.
+    expect(find.textContaining('👋'), findsNothing);
   });
 }

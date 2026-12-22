@@ -200,7 +200,7 @@ class FleetWalletCard extends StatelessWidget {
     final isDark = context.ez.isDark;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(EzzyColors.space5),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
         gradient: const LinearGradient(
@@ -216,7 +216,34 @@ class FleetWalletCard extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      child: Stack(
+        children: [
+          // Soft gold glow, top-right — the sparing brand accent.
+          Positioned(
+            top: -48,
+            right: -36,
+            child: Container(
+              width: 168,
+              height: 168,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [Color(0x33F7C000), Color(0x00F7C000)],
+                ),
+              ),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Gold hairline across the top of the navy card.
+              Container(height: 2, color: EzzyColors.gold),
+              Padding(padding: const EdgeInsets.all(EzzyColors.space5), child: child),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
