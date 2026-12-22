@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 // The lossless money sum lives with the other money coercions; re-exported here
@@ -35,6 +36,30 @@ String shortDate(DateTime? d) => d == null ? '' : DateFormat('MMM d, yyyy').form
 /// `Mar 17 · 3:48 PM`.
 String dateTimeShort(DateTime? d) =>
     d == null ? '' : DateFormat('MMM d · h:mm a').format(d.toLocal());
+
+/// A money amount rendered with tabular (lining) figures so digits keep a
+/// constant width — amounts don't jitter as values change on refresh. Formats
+/// via [amount2] and appends [suffix] (the currency code; empty for none).
+/// Inherits the ambient text style unless [style] is given; [color] overrides.
+class MoneyText extends StatelessWidget {
+  const MoneyText(this.amount, {super.key, this.suffix = 'QAR', this.style, this.color});
+
+  final String amount;
+  final String suffix;
+  final TextStyle? style;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = style ?? DefaultTextStyle.of(context).style;
+    final merged = base.copyWith(
+      color: color ?? base.color,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final text = suffix.isEmpty ? amount2(amount) : '${amount2(amount)} $suffix';
+    return Text(text, style: merged);
+  }
+}
 
 /// Coarse relative time, like the PWA's `timesince` ("3h ago").
 String timeAgo(DateTime? d) {

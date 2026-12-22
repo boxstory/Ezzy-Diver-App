@@ -5,6 +5,7 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-22
+- ui: tabular `MoneyText` for amounts (wallet hero) + currency label unified to QAR app-wide.
 - theme: bundled Inter font + semantic `TextTheme` scale (tabular figures on number styles);
   greeting/stat/name/card-title styles now read theme tokens.
 - orders: hide Edit Loc and AI Parse on delivered and failed orders (the server refuses the change).

@@ -154,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 style: TextStyle(fontSize: 11, color: context.ez.textFaint)),
                           ]),
                         ),
-                        Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)} QR',
+                        Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)} QAR',
                             style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: t.amount.trim().startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
@@ -187,19 +187,20 @@ class _HomeScreenState extends State<HomeScreen> {
               child: FleetBadge('${s.pendingCodCount} to settle', tone: FleetTone.warning),
             ),
           Row(children: [
-            Expanded(child: _heroStat('COD In-Hand', '${amount2(s.codInHand)} QR')),
-            Expanded(child: _heroStat('Wallet Available', '${amount2(s.availableCredit)} QR')),
+            Expanded(child: _heroStat('COD In-Hand', s.codInHand)),
+            Expanded(child: _heroStat('Wallet Available', s.availableCredit)),
           ]),
           const SizedBox(height: 14),
-          _heroStat('Pending Earnings', '${amount2(s.pendingEarnings)} QR'),
+          _heroStat('Pending Earnings', s.pendingEarnings),
         ]),
       );
 
-  Widget _heroStat(String label, String value) => MergeSemantics(
+  Widget _heroStat(String label, String amount) => MergeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          MoneyText(amount,
+              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
         ]),
       );
 }

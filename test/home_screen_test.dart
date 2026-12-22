@@ -36,6 +36,6 @@ void main() {
     expect(find.text('This Week'), findsOneWidget);
     expect(find.text('Recent Activity'), findsOneWidget);
     // mock seeds at least one transaction
-    expect(find.textContaining('QR'), findsWidgets);
+    expect(find.textContaining('QAR'), findsWidgets);
   });
 }

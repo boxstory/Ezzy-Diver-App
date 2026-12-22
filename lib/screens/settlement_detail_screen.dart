@@ -64,7 +64,7 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
                     ),
                     const Text('Net amount', style: TextStyle(color: Colors.white70, fontSize: 13)),
                     const SizedBox(height: 6),
-                    Text('${amount2(s.netAmount)} QR',
+                    Text('${amount2(s.netAmount)} QAR',
                         style: const TextStyle(
                             color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 4),
@@ -79,13 +79,13 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
                 icon: Icons.summarize,
                 child: Column(
                   children: [
-                    _row('Gross earnings', '${amount2(s.grossEarnings)} QR'),
+                    _row('Gross earnings', '${amount2(s.grossEarnings)} QAR'),
                     if (s.totalDeliveryCharges != null)
-                      _row('Delivery charges', '${amount2(s.totalDeliveryCharges!)} QR'),
-                    _row('Bonuses', '+${amount2(s.bonuses)} QR'),
-                    _row('Deductions', '-${amount2(s.deductions)} QR'),
+                      _row('Delivery charges', '${amount2(s.totalDeliveryCharges!)} QAR'),
+                    _row('Bonuses', '+${amount2(s.bonuses)} QAR'),
+                    _row('Deductions', '-${amount2(s.deductions)} QAR'),
                     const Divider(height: 18),
-                    _row('Net', '${amount2(s.netAmount)} QR', strong: true),
+                    _row('Net', '${amount2(s.netAmount)} QAR', strong: true),
                   ],
                 ),
               ),
@@ -121,7 +121,7 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
                             tone: t.amount.startsWith('-') ? FleetTone.danger : FleetTone.success,
                             title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                             subtitle: [t.code, t.description].where((e) => e.isNotEmpty).join(' · '),
-                            trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${amount2(t.amount)} QR',
+                            trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${amount2(t.amount)} QAR',
                                 style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     color: t.amount.startsWith('-')

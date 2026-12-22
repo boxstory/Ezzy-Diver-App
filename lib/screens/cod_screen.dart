@@ -81,7 +81,7 @@ class _CodScreenState extends State<CodScreen> {
                     const Text('COD In-Hand',
                         style: TextStyle(color: Colors.white60, fontSize: 12)),
                     const SizedBox(height: 4),
-                    Text('${amount2(inHand)} QR',
+                    Text('${amount2(inHand)} QAR',
                         style: const TextStyle(
                             color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),

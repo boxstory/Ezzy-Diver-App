@@ -124,7 +124,7 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                       Text('${b.orderCount} orders',
                           style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
                       const Spacer(),
-                      Text('${amount2(b.driverEarnings)} QR',
+                      Text('${amount2(b.driverEarnings)} QAR',
                           style: const TextStyle(fontWeight: FontWeight.w700, color: EzzyColors.success)),
                     ]),
                     if (b.notes != null && b.notes!.isNotEmpty) ...[
@@ -162,7 +162,7 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                                 .where((e) => e.isNotEmpty)
                                 .join(' · '),
                             trailing: (o.codAmount != null && o.codAmount != '0')
-                                ? Text('${amount2(o.codAmount!)} QR',
+                                ? Text('${amount2(o.codAmount!)} QAR',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700, color: EzzyColors.warning))
                                 : null,

@@ -55,11 +55,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
 
-    await tester.scrollUntilVisible(find.text('-15 QR'), 300);
-    final debit = tester.widget<Text>(find.text('-15 QR'));
+    await tester.scrollUntilVisible(find.text('-15 QAR'), 300);
+    final debit = tester.widget<Text>(find.text('-15 QAR'));
     expect(debit.style?.color, EzzyColors.danger);
     // A credit stays green.
-    final credit = tester.widget<Text>(find.text('+25 QR'));
+    final credit = tester.widget<Text>(find.text('+25 QAR'));
     expect(credit.style?.color, EzzyColors.success);
   });
 

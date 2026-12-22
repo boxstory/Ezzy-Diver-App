@@ -74,14 +74,14 @@ class _EarningsScreenState extends State<EarningsScreen> {
             Text(s.totalLifetimeEarnings,
                 style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
             const SizedBox(width: 6),
-            const Text('QR', style: TextStyle(color: Colors.white70)),
+            const Text('QAR', style: TextStyle(color: Colors.white70)),
           ]),
           const SizedBox(height: 16),
           Row(
             children: [
-              _wStat('COD In-Hand', '${s.codInHand} QR'),
-              _wStat('Pending', '${s.pendingEarnings} QR'),
-              _wStat('Available', '${s.availableCredit} QR'),
+              _wStat('COD In-Hand', '${s.codInHand} QAR'),
+              _wStat('Pending', '${s.pendingEarnings} QAR'),
+              _wStat('Available', '${s.availableCredit} QAR'),
             ],
           ),
           if (s.isWalletWarning || s.isWalletBlocked) ...[
@@ -167,7 +167,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => TransactionDetailScreen(code: t.code))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QR',
+                      Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QAR',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: t.amount.startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
@@ -189,7 +189,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                   FleetListItem(
                     icon: Icons.account_balance,
                     tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning,
-                    title: '${s.netAmount} QR',
+                    title: '${s.netAmount} QAR',
                     subtitle: '${s.statusDisplay} · ${s.totalDeliveries} deliveries',
                     onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => SettlementDetailScreen(code: s.code))),
