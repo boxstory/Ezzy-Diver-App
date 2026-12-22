@@ -5,6 +5,8 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-22
+- ui: review fixes — finish QAR sweep (earnings breakdown tiles), mirror the wallet gold glow
+  under RTL (`PositionedDirectional`), glow color via `EzzyColors.gold`; +RTL/large-text tests.
 - ui: count-up animation on the wallet hero figures on load (reduce-motion aware).
 - ui: `PressableScale` press cue (scale + haptic, reduce-motion aware); light status-bar icons
   on the navy splash/login via `AnnotatedRegion`.

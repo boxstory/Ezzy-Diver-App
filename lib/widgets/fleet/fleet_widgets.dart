@@ -218,17 +218,21 @@ class FleetWalletCard extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          // Soft gold glow, top-right — the sparing brand accent.
-          Positioned(
+          // Soft gold glow, top trailing edge — the sparing brand accent.
+          // Directional so it mirrors to the leading edge under RTL.
+          PositionedDirectional(
             top: -48,
-            right: -36,
+            end: -36,
             child: Container(
               width: 168,
               height: 168,
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
-                  colors: [Color(0x33F7C000), Color(0x00F7C000)],
+                  colors: [
+                    EzzyColors.gold.withValues(alpha: 0.2),
+                    EzzyColors.gold.withValues(alpha: 0),
+                  ],
                 ),
               ),
             ),

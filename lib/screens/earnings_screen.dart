@@ -140,12 +140,12 @@ class _EarningsScreenState extends State<EarningsScreen> {
         Expanded(
             child: FleetStatTile(
                 icon: Icons.payments, tone: FleetTone.success,
-                value: s.earningsThisPeriod, label: 'This Period (QR)')),
+                value: s.earningsThisPeriod, label: 'This Period (QAR)')),
         const SizedBox(width: 12),
         Expanded(
             child: FleetStatTile(
                 icon: Icons.account_balance_wallet, tone: FleetTone.warning,
-                value: s.pendingSettlementAmount, label: 'To Settle (QR)')),
+                value: s.pendingSettlementAmount, label: 'To Settle (QAR)')),
       ],
     );
   }

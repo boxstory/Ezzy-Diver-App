@@ -30,4 +30,19 @@ void main() {
     });
     expect(hasNavyGradient, isTrue);
   });
+
+  testWidgets('FleetWalletCard paints a gold radial glow layer', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: FleetWalletCard(child: SizedBox(width: 200, height: 80)),
+      ),
+    ));
+    final hasGoldGlow = tester.widgetList<Container>(find.byType(Container)).any((c) {
+      final d = c.decoration;
+      if (d is! BoxDecoration || d.gradient is! RadialGradient) return false;
+      return (d.gradient as RadialGradient).colors.any((col) =>
+          col.r == EzzyColors.gold.r && col.g == EzzyColors.gold.g && col.b == EzzyColors.gold.b);
+    });
+    expect(hasGoldGlow, isTrue, reason: 'expected a gold-derived RadialGradient glow');
+  });
 }
