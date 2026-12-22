@@ -110,6 +110,7 @@ class TaskDetailSheet extends StatelessWidget {
             ),
           ],
         ]),
+        ContactSummaryLine(order.contact),
         const SizedBox(height: 12),
 
         // ── Deliver to ──────────────────────────────────────────────────────

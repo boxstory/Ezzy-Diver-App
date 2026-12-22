@@ -5,12 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/contact/call_log_source.dart';
 import '../services/contact/contact_tracker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../models/contact.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
 import '../state/duty_provider.dart';
 import '../theme.dart';
 import 'fleet/fleet_widgets.dart';
 import 'dialogs.dart';
+import 'fmt.dart';
 
 // ── Launchers (shared by the task card and the detail sheet) ────────────────
 
@@ -238,6 +240,46 @@ class CircleAction extends StatelessWidget {
       ),
     );
     return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+/// Compact, informational call-attempt summary for an order (attempts, last
+/// call time, longest call). Renders nothing when [summary] is null.
+class ContactSummaryLine extends StatelessWidget {
+  const ContactSummaryLine(this.summary, {super.key});
+  final ContactSummary? summary;
+
+  static String _mss(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = summary;
+    if (c == null) return const SizedBox.shrink();
+    final ez = context.ez;
+    final style = TextStyle(fontSize: 12, color: ez.textMuted);
+    final children = <Widget>[];
+    if (c.attempts > 0) {
+      final parts = <String>[
+        if (c.lastCallAt != null) 'last ${dateTimeShort(c.lastCallAt)}',
+        if (c.longestDurationSec > 0) 'longest ${_mss(c.longestDurationSec)}',
+      ];
+      children.add(Text(c.attempts == 1 ? '1 call attempt' : '${c.attempts} call attempts',
+          style: style.copyWith(fontWeight: FontWeight.w700, color: ez.textStrong)));
+      if (parts.isNotEmpty) children.add(Text(' \u00b7 ${parts.join(' \u00b7 ')}', style: style));
+    }
+    if (c.trackingUnavailable) {
+      children.add(Text(c.attempts > 0 ? ' \u00b7 call tracking was off' : 'call tracking was off',
+          style: style.copyWith(fontStyle: FontStyle.italic)));
+    }
+    if (children.isEmpty) children.add(Text('No calls recorded', style: style));
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const MiniLabel('Contact'),
+        const SizedBox(height: 2),
+        Wrap(children: children),
+      ]),
+    );
   }
 }
 

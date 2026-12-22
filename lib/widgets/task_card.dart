@@ -79,6 +79,7 @@ class TaskCard extends StatelessWidget {
                 ),
               ],
             ]),
+            ContactSummaryLine(order.contact),
             const SizedBox(height: 12),
 
             // ── One-line address + zone grid ────────────────────────────────
