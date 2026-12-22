@@ -102,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             _mini('${s.totalDeliveries}', 'Deliveries'),
             _mini('${s.successRate.toStringAsFixed(0)}%', 'Success'),
-            _mini('⭐ ${rating5(s.customerRating).toStringAsFixed(1)}', 'Rating'),
+            _mini(rating5(s.customerRating).toStringAsFixed(1), 'Rating', icon: Icons.star),
           ]),
         ),
         const SizedBox(height: 16),
@@ -169,15 +169,24 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _mini(String value, String label) => MergeSemantics(
-        child: Column(children: [
-          Text(value,
-              style: TextStyle(
-                  fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: context.ez.textStrong)),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.ez.textMuted)),
-        ]),
-      );
+  Widget _mini(String value, String label, {IconData? icon}) {
+    final valueStyle = TextStyle(
+        fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: context.ez.textStrong);
+    return MergeSemantics(
+      child: Column(children: [
+        if (icon != null)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: EzzyColors.gold),
+            const SizedBox(width: 4),
+            Text(value, style: valueStyle),
+          ])
+        else
+          Text(value, style: valueStyle),
+        const SizedBox(height: 2),
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.ez.textMuted)),
+      ]),
+    );
+  }
 
   Widget _wallet(DriverStats s) => FleetWalletCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

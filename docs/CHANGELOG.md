@@ -4,6 +4,9 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-23
+- ui: This Week rating uses a gold Material star icon instead of the ⭐ emoji.
+
 ## 2026-12-22
 - ui: review fixes — finish QAR sweep (earnings breakdown tiles), mirror the wallet gold glow
   under RTL (`PositionedDirectional`), glow color via `EzzyColors.gold`; +RTL/large-text tests.
