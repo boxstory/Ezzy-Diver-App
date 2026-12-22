@@ -7,6 +7,8 @@ import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
 import 'package:ezzy_delivery/services/location_service.dart';
 import 'package:ezzy_delivery/services/push_service.dart';
+import 'package:ezzy_delivery/services/contact/call_log_source.dart';
+import 'package:ezzy_delivery/services/contact/contact_tracker.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
 import 'package:ezzy_delivery/state/duty_provider.dart';
 import 'package:ezzy_delivery/state/home_provider.dart';
@@ -28,6 +30,7 @@ void main() {
         ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
         ChangeNotifierProvider(create: (_) => ProfileProvider(api)),
         Provider(create: (_) => PushService(api)),
+        Provider<ContactTracker>(create: (_) => ContactTracker(source: _NoopSource(), isAndroid: false)),
       ],
       child: const MaterialApp(home: HomeShell()),
     ));
@@ -67,4 +70,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
   });
+}
+
+class _NoopSource implements CallLogSource {
+  @override
+  Future<bool> ensureAccess() async => false;
+  @override
+  Future<List<RawCall>> outgoingSince(DateTime from) async => const [];
 }

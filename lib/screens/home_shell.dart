@@ -5,6 +5,7 @@ import '../state/orders_provider.dart';
 import '../state/duty_provider.dart';
 import '../state/notifications_provider.dart';
 import '../services/push_service.dart';
+import '../services/contact/contact_tracker.dart';
 import '../widgets/motion.dart';
 import 'home_screen.dart';
 import 'tasks_screen.dart';
@@ -29,6 +30,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   late final DutyProvider _duty;
   late final PushService _push;
   late final NotificationsProvider _notifs;
+  late final ContactTracker _tracker;
 
   @override
   void initState() {
@@ -37,6 +39,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _duty = context.read<DutyProvider>();
     _push = context.read<PushService>();
     _notifs = context.read<NotificationsProvider>();
+    _tracker = context.read<ContactTracker>();
     WidgetsBinding.instance.addObserver(this);
     _sub = _orders.messages.listen((m) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -57,10 +60,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       _orders.startAutoRefresh();
       _duty.resume();
       _notifs.load();
+      _reconcileContacts();
     } else if (state == AppLifecycleState.paused) {
       _orders.stopAutoRefresh();
       _duty.pause();
     }
+  }
+
+  /// Turns call-log evidence for tapped Call buttons into contact records.
+  /// Best-effort and informational; never throws into the lifecycle callback.
+  Future<void> _reconcileContacts() async {
+    try {
+      final results = await _tracker.reconcile();
+      for (final r in results) {
+        await _orders.logContact(r.orderId, r.attempts,
+            outcome: r.outcome, trackingUnavailable: r.trackingUnavailable);
+      }
+    } catch (_) {}
   }
 
   @override

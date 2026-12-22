@@ -11,6 +11,8 @@ import 'services/offline_queue.dart';
 import 'services/error_reporter.dart';
 import 'services/location_service.dart';
 import 'services/push_service.dart';
+import 'services/contact/call_log_source.dart';
+import 'services/contact/contact_tracker.dart';
 import 'state/duty_provider.dart';
 import 'state/auth_provider.dart';
 import 'state/orders_provider.dart';
@@ -48,6 +50,7 @@ void main() async {
         ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
         ChangeNotifierProvider(create: (_) => ProfileProvider(api)),
         Provider(create: (_) => PushService(api)),
+        Provider<ContactTracker>(create: (_) => ContactTracker(source: AndroidCallLogSource())),
       ],
       child: const EzzyApp(),
     ),

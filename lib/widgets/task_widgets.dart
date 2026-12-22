@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/contact/call_log_source.dart';
+import '../services/contact/contact_tracker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
@@ -33,6 +36,55 @@ Future<void> wazeTo(GeoPoint at) async {
 
 Future<void> callPhone(String phone) async {
   await launchUrl(Uri(scheme: 'tel', path: phone));
+}
+
+/// Rationale shown once before the first READ_CALL_LOG request.
+const callLogConsentText =
+    'Ezzy records how long your calls to customers last, so the office can '
+    'confirm you tried to reach them. Only calls you make from an order are '
+    'recorded \u2014 never your personal calls.';
+
+/// One-time call-recording rationale. Resolves when the driver continues.
+Future<void> showCallLogConsentDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Call tracking'),
+      content: const Text(callLogConsentText),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Continue')),
+      ],
+    ),
+  );
+}
+
+const _consentShownKey = 'contact.consent_shown';
+
+/// Call button handler: records the tap for contact proof (Android only, with
+/// call-log permission) and ALWAYS launches the dialer.
+Future<void> handleCallTap(BuildContext context, Order order) async {
+  final phone = order.recipientPhone;
+  if (phone == null || phone.isEmpty) return;
+  if (Platform.isAndroid) {
+    try {
+      final tracker = context.read<ContactTracker>();
+      var granted = await AndroidCallLogSource.hasAccess();
+      if (!granted) {
+        final prefs = await SharedPreferences.getInstance();
+        if (!(prefs.getBool(_consentShownKey) ?? false)) {
+          if (!context.mounted) return;
+          await showCallLogConsentDialog(context);
+          await prefs.setBool(_consentShownKey, true);
+          granted = await AndroidCallLogSource().ensureAccess();
+        }
+      }
+      await tracker.recordTap(orderId: order.id, phone: phone, accessGranted: granted);
+    } catch (_) {
+      // Tracking must never block calling.
+    }
+  }
+  await callPhone(phone);
 }
 
 /// Opens a WhatsApp chat. wa.me needs the full international number with no

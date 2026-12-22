@@ -1,3 +1,6 @@
+import 'package:call_log/call_log.dart';
+import 'package:permission_handler/permission_handler.dart';
+
 /// One outgoing call-log entry as read from the device.
 class RawCall {
   const RawCall({
@@ -31,4 +34,42 @@ abstract class CallLogSource {
 
   /// Outgoing calls placed at or after [from].
   Future<List<RawCall>> outgoingSince(DateTime from);
+}
+
+/// Android implementation backed by the `call_log` plugin. READ_CALL_LOG is
+/// obtained through `permission_handler` (Permission.phone group; only the
+/// permissions declared in the manifest are actually requested).
+///
+/// Safe to construct on any platform: no platform channel is touched until a
+/// method is called.
+class AndroidCallLogSource implements CallLogSource {
+  /// Whether READ_CALL_LOG is currently granted (never prompts).
+  static Future<bool> hasAccess() async =>
+      (await Permission.phone.status).isGranted;
+
+  @override
+  Future<bool> ensureAccess() async {
+    if (await hasAccess()) return true;
+    return (await Permission.phone.request()).isGranted;
+  }
+
+  @override
+  Future<List<RawCall>> outgoingSince(DateTime from) async {
+    final entries = await CallLog.query(
+      dateFrom: from.millisecondsSinceEpoch, // inclusive lower bound
+      type: CallType.outgoing,
+    );
+    final out = <RawCall>[];
+    for (final e in entries) {
+      final number = e.number;
+      final ts = e.timestamp;
+      if (number == null || number.isEmpty || ts == null) continue;
+      out.add(RawCall(
+        number: number,
+        date: DateTime.fromMillisecondsSinceEpoch(ts, isUtc: true),
+        durationSec: e.duration ?? 0,
+      ));
+    }
+    return out;
+  }
 }

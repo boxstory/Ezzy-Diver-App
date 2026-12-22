@@ -99,7 +99,7 @@ class TaskDetailSheet extends StatelessWidget {
               icon: Icons.call,
               tone: FleetTone.info,
               tooltip: 'Call customer',
-              onTap: () => callPhone(order.recipientPhone!),
+              onTap: () => handleCallTap(context, order),
             ),
             const SizedBox(width: 8),
             CircleAction(
