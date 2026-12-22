@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import '../config.dart';
+import '../models/contact.dart';
 import '../models/order.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
@@ -128,6 +129,34 @@ class OrdersProvider extends ChangeNotifier {
   bool get hasActiveDelivery => orders.any((o) => o.status == OrderStatus.inProgress);
 
   Order _find(String id) => orders.firstWhere((o) => o.id == id);
+
+  /// Records call attempts as contact proof. Best-effort: the summary is shown
+  /// at once and a failed send is ignored (never removes the order).
+  Future<void> logContact(String orderId, List<ContactAttempt> attempts,
+      {required String outcome, required bool trackingUnavailable}) async {
+    final order = orders.where((o) => o.id == orderId).firstOrNull;
+    if (order == null) return;
+    DateTime? last;
+    var longest = 0;
+    for (final a in attempts) {
+      if (last == null || a.startedAt.isAfter(last)) last = a.startedAt;
+      if (a.durationSec > longest) longest = a.durationSec;
+    }
+    _replace(order.copyWith(
+        contact: ContactSummary(
+            attempts: attempts.length,
+            lastCallAt: last,
+            longestDurationSec: longest,
+            outcome: outcome,
+            trackingUnavailable: trackingUnavailable)));
+    try {
+      final saved = await _api.logContactAttempts(orderId, attempts,
+          outcome: outcome, trackingUnavailable: trackingUnavailable);
+      _replace(saved);
+    } catch (_) {
+      // Best-effort: keep the optimistic summary.
+    }
+  }
 
   /// Shows the change at once, saves it to the queue, then tries to send it.
   /// If there is no signal, it stays queued and syncs on the next refresh.

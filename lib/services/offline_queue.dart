@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order.dart';
-import '../models/contact.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 
@@ -10,7 +9,7 @@ import 'api_service.dart';
 class PendingAction {
   final String id;
   final String orderId;
-  final String type; // start | deliver | fail | postpone | edit_location | contact
+  final String type; // start | deliver | fail | postpone | edit_location
   final Map<String, dynamic> data;
   final DateTime createdAt;
   const PendingAction(this.id, this.orderId, this.type, this.data, this.createdAt);
@@ -69,13 +68,6 @@ class PendingAction {
             street: data['street'] as String?,
             building: data['building'] as String?,
             unit: data['unit'] as String?),
-        'contact' => api.logContactAttempts(
-            orderId,
-            (jsonDecode(data['attempts'] as String) as List)
-                .map((e) => ContactAttempt.fromJson(e as Map))
-                .toList(),
-            outcome: data['outcome'] as String,
-            trackingUnavailable: data['trackingUnavailable'] as bool),
         _ => throw ApiException(ApiErrorKind.unknown, 'Unknown action $type'),
       };
 }
