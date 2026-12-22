@@ -59,11 +59,15 @@ void main() {
     expect(await t.reconcile(), isEmpty);
   });
   test('no recipient phone / non-android stores nothing', () async {
-    final ios = ContactTracker(source: FakeCallLogSource(), isAndroid: false, anchorTtl: _forever);
+    final matching = RawCall(number:'55123456', date: DateTime.now(), durationSec: 5);
+    final p = await SharedPreferences.getInstance();
+    final ios = ContactTracker(source: FakeCallLogSource()..calls=[matching], isAndroid: false, anchorTtl: _forever);
     await ios.recordTap(orderId:'O1', phone:'55123456', accessGranted:true);
+    expect(p.getString('ezzy_contact_anchors'), isNull);
     expect(await ios.reconcile(), isEmpty);
-    final noPhone = ContactTracker(source: FakeCallLogSource()..calls=[RawCall(number:'55123456',date:DateTime.now(),durationSec:5)], isAndroid: true, anchorTtl: _forever);
+    final noPhone = ContactTracker(source: FakeCallLogSource()..calls=[matching], isAndroid: true, anchorTtl: _forever);
     await noPhone.recordTap(orderId:'O1', phone:'', accessGranted:true);
+    expect(p.getString('ezzy_contact_anchors'), isNull);
     expect(await noPhone.reconcile(), isEmpty);
   });
   test('corrupt persisted state does not throw', () async {
