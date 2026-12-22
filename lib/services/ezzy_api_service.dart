@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/order.dart';
+import '../models/contact.dart';
 import '../models/task_mapper.dart';
 import '../models/driver_profile.dart';
 import '../models/driver_vehicle.dart';
@@ -141,6 +142,13 @@ class EzzyApiService implements ApiService {
     final j = await _sendMultipartFiles('driver/tasks/$orderId/complete/',
         fields: fields, files: {'photo': photoPath});
     return _orderFrom(j, orderId);
+  }
+
+  @override
+  Future<Order> logContactAttempts(String orderId, List<ContactAttempt> attempts,
+      {required String outcome, required bool trackingUnavailable}) async {
+    // The legacy task API has no contact-log route yet, like postpone.
+    throw const ApiException(ApiErrorKind.validation, "Contact logging isn't supported by the server yet");
   }
 
   @override
