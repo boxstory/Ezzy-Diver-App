@@ -5,6 +5,8 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-22
+- ui: `PressableScale` press cue (scale + haptic, reduce-motion aware); light status-bar icons
+  on the navy splash/login via `AnnotatedRegion`.
 - ui: branded splash (EzzySplash) replaces the cold-start spinner; login gets a navy backdrop,
   token-based error color (dark-mode safe) and a submit haptic.
 - ui: gold wallet glow + top hairline (sparing brand accent); drop the emoji from the greeting.

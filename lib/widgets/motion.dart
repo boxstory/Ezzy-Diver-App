@@ -100,3 +100,69 @@ class Haptics {
     if (enabled) HapticFeedback.heavyImpact();
   }
 }
+
+/// Wraps a tappable [child] with a brief scale-down on press plus a selection
+/// haptic — a cheap, premium press cue. Honors the OS reduce-motion setting:
+/// when animations are disabled it is a plain tap with no scaling.
+class PressableScale extends StatefulWidget {
+  const PressableScale({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.scale = 0.97,
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final double scale;
+
+  @override
+  State<PressableScale> createState() => _PressableScaleState();
+}
+
+class _PressableScaleState extends State<PressableScale> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 90),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _tap() {
+    Haptics.selection();
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce) {
+      return GestureDetector(
+        key: const ValueKey('pressable-static'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: widget.child,
+      );
+    }
+    return GestureDetector(
+      key: const ValueKey('pressable-animated'),
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _c.forward(),
+      onTapUp: (_) => _c.reverse(),
+      onTapCancel: () => _c.reverse(),
+      onTap: _tap,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) => Transform.scale(
+          scale: 1 - (1 - widget.scale) * _c.value,
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
