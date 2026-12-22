@@ -75,8 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
         Text('Hello${s.driverName.isNotEmpty ? ', ${s.driverName}' : ''} 👋',
-            style: TextStyle(
-                fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: context.ez.textStrong)),
+            style: Theme.of(context).textTheme.headlineMedium!.copyWith(color: context.ez.textStrong)),
         const SizedBox(height: 4),
         Text("Here's your day at a glance.", style: TextStyle(color: context.ez.textMuted)),
         const SizedBox(height: 16),

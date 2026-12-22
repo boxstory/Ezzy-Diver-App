@@ -60,7 +60,7 @@ class TaskCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const MiniLabel('Customer'),
                   Text(order.recipientName,
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: ez.textStrong)),
+                      style: Theme.of(context).textTheme.titleMedium!.copyWith(color: ez.textStrong)),
                 ]),
               ),
               if (hasPhone) ...[

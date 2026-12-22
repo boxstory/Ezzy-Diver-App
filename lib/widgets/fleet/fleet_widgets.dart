@@ -72,7 +72,7 @@ class FleetCard extends StatelessWidget {
                 if (icon != null) ...[Icon(icon, size: 18, color: ez.textStrong), const SizedBox(width: 8)],
                 Expanded(
                   child: Text(title!,
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: ez.textStrong)),
+                      style: Theme.of(context).textTheme.titleSmall!.copyWith(color: ez.textStrong)),
                 ),
                 if (action != null) action!,
               ],
@@ -106,8 +106,7 @@ class FleetStatTile extends StatelessWidget {
           FleetIconChip(icon, tone: tone, size: 36),
           const SizedBox(height: 12),
           Text(value,
-              style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: ez.textStrong)),
+              style: Theme.of(context).textTheme.titleLarge!.copyWith(color: ez.textStrong)),
           const SizedBox(height: 3),
           Text(label,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ez.textMuted)),
