@@ -101,6 +101,73 @@ class Haptics {
   }
 }
 
+/// Tweens a number from 0 up to [end] once, on first build, and rebuilds
+/// [builder] with the running value — a premium cue for hero figures. Honors
+/// the OS reduce-motion setting: when animations are disabled it shows [end]
+/// immediately with no tween.
+class CountUp extends StatefulWidget {
+  const CountUp(
+    this.end, {
+    super.key,
+    required this.builder,
+    this.duration = const Duration(milliseconds: 650),
+  });
+
+  final double end;
+  final Widget Function(BuildContext context, double value) builder;
+  final Duration duration;
+
+  @override
+  State<CountUp> createState() => _CountUpState();
+}
+
+class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration);
+  late Animation<double> _a = _tween();
+  bool _reduce = false;
+
+  Animation<double> _tween() =>
+      Tween<double>(begin: 0, end: widget.end).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_reduce) _c.forward();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  }
+
+  @override
+  void didUpdateWidget(CountUp old) {
+    super.didUpdateWidget(old);
+    if (old.end != widget.end) {
+      _a = _tween();
+      if (!_reduce) _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reduce) return widget.builder(context, widget.end);
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (ctx, _) => widget.builder(ctx, _a.value),
+    );
+  }
+}
+
 /// Wraps a tappable [child] with a brief scale-down on press plus a selection
 /// haptic — a cheap, premium press cue. Honors the OS reduce-motion setting:
 /// when animations are disabled it is a plain tap with no scaling.

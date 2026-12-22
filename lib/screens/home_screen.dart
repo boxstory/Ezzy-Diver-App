@@ -199,8 +199,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           const SizedBox(height: 4),
-          MoneyText(amount,
-              style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          CountUp(
+            double.tryParse(amount.trim()) ?? 0,
+            builder: (_, v) => MoneyText(v.toStringAsFixed(2),
+                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          ),
         ]),
       );
 }

@@ -5,6 +5,7 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-22
+- ui: count-up animation on the wallet hero figures on load (reduce-motion aware).
 - ui: `PressableScale` press cue (scale + haptic, reduce-motion aware); light status-bar icons
   on the navy splash/login via `AnnotatedRegion`.
 - ui: branded splash (EzzySplash) replaces the cold-start spinner; login gets a navy backdrop,
