@@ -31,7 +31,7 @@ class ContactAnchor {
 /// Returns fewer than 8 digits for short/withheld numbers.
 String normalizePhone(String raw) {
   var d = raw.replaceAll(RegExp(r'\D'), '');
-  if (d.startsWith('974')) d = d.substring(3);
+  if (d.length > 8 && d.startsWith('974')) d = d.substring(3);
   return d.length > 8 ? d.substring(d.length - 8) : d;
 }
 
