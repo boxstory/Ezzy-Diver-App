@@ -4,6 +4,15 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-23
+- contact: call-log contact proof (Android only). After the driver taps Call, the app reads the
+  outgoing cellular call log and reports attempt times and call durations to
+  `POST orders/<id>/contact` as dispute/SLA evidence. Informational only: it does not change
+  task status. Permission: the `call_log` plugin makes the app request the Android **Phone**
+  permission group (READ_CALL_LOG, WRITE_CALL_LOG, READ_PHONE_STATE, READ_PHONE_NUMBERS), not
+  just call-log read. Offline reports are queued and retried; the backend request is in
+  `docs/BACKEND_CHANGES.md` (2.10).
+
 ## 2026-12-22
 - ui: gold wallet glow + top hairline (sparing brand accent); drop the emoji from the greeting.
 - ui: tabular `MoneyText` for amounts (wallet hero) + currency label unified to QAR app-wide.
