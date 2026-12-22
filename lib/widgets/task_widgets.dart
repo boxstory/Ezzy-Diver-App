@@ -40,9 +40,7 @@ Future<void> callPhone(String phone) async {
 
 /// Rationale shown once before the first READ_CALL_LOG request.
 const callLogConsentText =
-    'Ezzy records how long your calls to customers last, so the office can '
-    'confirm you tried to reach them. Only calls you make from an order are '
-    'recorded \u2014 never your personal calls.';
+    "Ezzy uses Android's Phone permission, which includes access to your call log, to record the duration and result of calls you make to customers from an order. This is kept as delivery evidence for the office.";
 
 /// One-time call-recording rationale. Resolves when the driver continues.
 Future<void> showCallLogConsentDialog(BuildContext context) {
@@ -63,17 +61,22 @@ const _consentShownKey = 'contact.consent_shown';
 
 /// Call button handler: records the tap for contact proof (Android only, with
 /// call-log permission) and ALWAYS launches the dialer.
-Future<void> handleCallTap(BuildContext context, Order order) async {
+Future<void> handleCallTap(
+  BuildContext context,
+  Order order, {
+  bool? isAndroid,
+}) async {
   final phone = order.recipientPhone;
   if (phone == null || phone.isEmpty) return;
-  if (Platform.isAndroid) {
+  if (isAndroid ?? Platform.isAndroid) {
     try {
       final tracker = context.read<ContactTracker>();
       var granted = await AndroidCallLogSource.hasAccess();
       if (!granted) {
         final prefs = await SharedPreferences.getInstance();
-        if (!(prefs.getBool(_consentShownKey) ?? false)) {
-          if (!context.mounted) return;
+        // If the widget unmounted, skip the dialog this time (flag stays
+        // unset so it is shown on a later tap) but still launch the dialer.
+        if (!(prefs.getBool(_consentShownKey) ?? false) && context.mounted) {
           await showCallLogConsentDialog(context);
           await prefs.setBool(_consentShownKey, true);
           granted = await AndroidCallLogSource().ensureAccess();

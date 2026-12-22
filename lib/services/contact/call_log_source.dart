@@ -56,7 +56,8 @@ class AndroidCallLogSource implements CallLogSource {
   @override
   Future<List<RawCall>> outgoingSince(DateTime from) async {
     final entries = await CallLog.query(
-      dateFrom: from.millisecondsSinceEpoch, // inclusive lower bound
+      // call_log's dateFrom is a strict `>`; subtract 1ms so [from] is included.
+      dateFrom: from.millisecondsSinceEpoch - 1,
       type: CallType.outgoing,
     );
     final out = <RawCall>[];

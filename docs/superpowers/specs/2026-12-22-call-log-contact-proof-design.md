@@ -183,9 +183,7 @@ exactly like start/deliver/fail. Reconciliation itself needs no network.
 - Add `<uses-permission android:name="android.permission.READ_CALL_LOG"/>` to
   `android/app/src/main/AndroidManifest.xml`.
 - The **first** time the driver taps Call on a trackable order, show a one-time
-  rationale dialog (plain language): *"Ezzy records how long your calls to
-  customers last, so the office can confirm you tried to reach them. Only calls
-  you make from an order are recorded — never your personal calls."* Then request
+  rationale dialog (plain language): *"Ezzy uses Android's Phone permission, which includes access to your call log, to record the duration and result of calls you make to customers from an order. This is kept as delivery evidence for the office."* Then request
   `READ_CALL_LOG` via `permission_handler`.
 - **Denied / permanently denied:** the call still launches (`tel:` always runs).
   No anchor is stored; the next contact record for that order is sent with

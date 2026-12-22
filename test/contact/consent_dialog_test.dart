@@ -19,10 +19,9 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
+    expect(find.text("Ezzy uses Android's Phone permission, which includes access to your call log, to record the duration and result of calls you make to customers from an order. This is kept as delivery evidence for the office."), findsOneWidget);
     expect(
-      find.text('Ezzy records how long your calls to customers last, so the office '
-          'can confirm you tried to reach them. Only calls you make from an order '
-          'are recorded \u2014 never your personal calls.'),
+      find.text(callLogConsentText),
       findsOneWidget,
     );
     await tester.tap(find.text('Continue'));

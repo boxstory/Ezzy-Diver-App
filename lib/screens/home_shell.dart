@@ -69,14 +69,21 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   /// Turns call-log evidence for tapped Call buttons into contact records.
   /// Best-effort and informational; never throws into the lifecycle callback.
+  bool _reconciling = false;
+
   Future<void> _reconcileContacts() async {
+    if (_reconciling) return;
+    _reconciling = true;
     try {
       final results = await _tracker.reconcile();
       for (final r in results) {
         await _orders.logContact(r.orderId, r.attempts,
             outcome: r.outcome, trackingUnavailable: r.trackingUnavailable);
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _reconciling = false;
+    }
   }
 
   @override
