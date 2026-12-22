@@ -108,8 +108,9 @@ Body (JSON, same order-action style as `/status` and `/fail`):
 
 Rules:
 
-- **Idempotent by order + `startedAt`.** A retried or re-sent request (the app queues it
-  offline) must not insert an attempt already recorded for that order. Dedupe on
+- **Idempotent by order + `startedAt`.** A retried or re-sent request must not insert an
+  attempt already recorded for that order (the app sends once, best-effort; dedupe still
+  matters for duplicate delivery or a later resend). Dedupe on
   `startedAt` within the order; ignore duplicates without an error.
 - Attempts are stored append-only. After every request the server **recomputes the order's
   contact summary over all accumulated attempts**, not just the ones in this request:
@@ -122,7 +123,7 @@ Rules:
 - Because of that rule, a later report with only 0-second calls can never overwrite an
   earlier `contacted`. The per-request `outcome` and `trackingUnavailable` are hints; the
   recomputed summary is authoritative.
-- Same 403 / 409 / 422 refusals as the other order actions (section 2.1, 2.2).
+- Same 403 / 409 / 422 refusals as the other order actions (rows 2.1 and 2.2).
 
 Response: the updated order JSON, including a new `contact` block:
 

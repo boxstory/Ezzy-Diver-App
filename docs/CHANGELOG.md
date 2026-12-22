@@ -10,7 +10,7 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
   `POST orders/<id>/contact` as dispute/SLA evidence. Informational only: it does not change
   task status. Permission: the `call_log` plugin makes the app request the Android **Phone**
   permission group (READ_CALL_LOG, WRITE_CALL_LOG, READ_PHONE_STATE, READ_PHONE_NUMBERS), not
-  just call-log read. Offline reports are queued and retried; the backend request is in
+  just call-log read. Reporting is best-effort (sent once, not queued or retried); the backend request is in
   `docs/BACKEND_CHANGES.md` (2.10).
 
 ## 2026-12-22
