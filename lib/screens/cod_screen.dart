@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/motion.dart';
 import 'package:provider/provider.dart';
+import '../models/driver_work.dart';
 import '../models/order.dart';
 import '../state/home_provider.dart';
 import '../state/orders_provider.dart';
@@ -8,6 +9,7 @@ import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
+import '../widgets/task_detail_sheet.dart';
 import 'cod_reconcile_screen.dart';
 import 'earnings_screen.dart';
 
@@ -46,9 +48,18 @@ class _CodScreenState extends State<CodScreen> {
     final orders = context.watch<OrdersProvider>();
 
     final toCollect = orders.assigned.where(_isCod).toList();
-    final collected =
-        orders.completed.where((o) => o.status == OrderStatus.delivered && _isCod(o)).toList();
-    final collectedSum = sumMoney(collected.map(_codStr));
+    // The server says which cash is still with the driver; without it (an older
+    // server) every COD delivered lately is listed.
+    final handin = home.cash?.handin;
+    // A finished order has no COD of its own any more: go by the server's list.
+    bool stillHeld(Order o) => handin == null || (o.pendingSync && _isCod(o))
+        ? _isCod(o)
+        : handin.containsKey(o.info?.taskId);
+    String held(Order o) => handin?[o.info?.taskId] ?? _codStr(o);
+    final collected = orders.completed
+        .where((o) => o.status == OrderStatus.delivered && stillHeld(o))
+        .toList();
+    final collectedSum = sumMoney(collected.map(held));
 
     // Prefer the backend's authoritative in-hand figure; fall back to the sum
     // of recently collected COD (lossless, in minor units) when the dashboard
@@ -81,7 +92,7 @@ class _CodScreenState extends State<CodScreen> {
                     const Text('COD In-Hand',
                         style: TextStyle(color: Colors.white60, fontSize: 12)),
                     const SizedBox(height: 4),
-                    Text('${amount2(inHand)} QR',
+                    Text('${amount2(inHand)} QAR',
                         style: const TextStyle(
                             color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 6),
@@ -103,6 +114,10 @@ class _CodScreenState extends State<CodScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (home.cash != null) ...[
+                _CashByMethod(home.cash!),
+                const SizedBox(height: 16),
+              ],
               FleetCard(
                 title: 'How settlement works',
                 icon: Icons.info_outline,
@@ -128,8 +143,9 @@ class _CodScreenState extends State<CodScreen> {
                           FleetListItem(
                             icon: Icons.local_shipping,
                             tone: FleetTone.warning,
-                            title: o.recipientName.isEmpty ? o.id : o.recipientName,
-                            subtitle: o.address,
+                            title: o.recipientName.isEmpty ? o.displayNumber : o.recipientName,
+                            subtitle: [o.displayNumber, o.address].where((s) => s.isNotEmpty).toSet().join(' · '),
+                            onTap: () => showTaskDetail(context, o),
                             trailing: Text(qar(_codStr(o)),
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700, color: EzzyColors.warning)),
@@ -138,18 +154,18 @@ class _CodScreenState extends State<CodScreen> {
               ),
               const SizedBox(height: 16),
               FleetCard(
-                title: 'Collected — pending settlement',
+                title: handin == null ? 'Collected — last 30 days' : 'Collected — pending settlement',
                 icon: Icons.check_circle,
                 child: collected.isEmpty
-                    ? const _EmptyRow('Nothing collected yet.')
+                    ? const _EmptyRow('No cash to hand in.')
                     : Column(children: [
                         for (final o in collected)
                           FleetListItem(
                             icon: Icons.payments,
                             tone: FleetTone.success,
-                            title: o.recipientName.isEmpty ? o.id : o.recipientName,
-                            subtitle: dateTimeShort(o.completedAt),
-                            trailing: Text('+${qar(_codStr(o))}',
+                            title: o.recipientName.isEmpty ? o.displayNumber : o.recipientName,
+                            subtitle: '${o.displayNumber} · ${dateTimeShort(o.completedAt)}',
+                            trailing: Text('+${qar(held(o))}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w700, color: EzzyColors.success)),
                           ),
@@ -162,6 +178,40 @@ class _CodScreenState extends State<CodScreen> {
       ),
     );
   }
+}
+
+/// Collections since the last hand-in, by method, as on the PWA's Cash page.
+class _CashByMethod extends StatelessWidget {
+  const _CashByMethod(this.cash);
+  final CashSummary cash;
+
+  @override
+  Widget build(BuildContext context) => FleetCard(
+        title: 'Collected by method',
+        icon: Icons.pie_chart_outline,
+        child: Column(children: [
+          _row(context, 'Cash', cash.cash),
+          _row(context, 'Fawran', cash.fawran),
+          _row(context, 'Card', cash.card),
+          _row(context, 'Prepaid', cash.prepaid),
+          const Divider(height: 16),
+          Row(children: [
+            const Expanded(child: Text('Total', style: TextStyle(fontWeight: FontWeight.w700))),
+            Text('${amount2(cash.total)} QAR', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+        ]),
+      );
+
+  Widget _row(BuildContext context, String label, CashLine line) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          Expanded(child: Text(label)),
+          Text(line.orders == 1 ? '1 order' : '${line.orders} orders',
+              style: TextStyle(color: context.ez.textMuted, fontSize: 12.5)),
+          const SizedBox(width: 12),
+          Text('${amount2(line.amount)} QAR'),
+        ]),
+      );
 }
 
 class _EmptyRow extends StatelessWidget {

@@ -8,12 +8,14 @@
 
 **Tech Stack:** Flutter/Dart, `provider`, `http` (multipart), `image_picker`, `geolocator`, `url_launcher`, `shared_preferences`; tests with `flutter_test`.
 
-**Spec:** [2026-12-20-driver-app-changes-spec.md](2026-12-20-driver-app-changes-spec.md) (and the base contract in [../../BACKEND_TODO.md](../../BACKEND_TODO.md))
+**Spec:** [../../BACKEND_CHANGES.md](../../BACKEND_CHANGES.md) (full detail: every field, rule and server message, sections 1–5) and [../../FLUTTER_CHANGES.md](../../FLUTTER_CHANGES.md) (overview + the coding-agent prompt / build order). Base contract: [../../BACKEND_TODO.md](../../BACKEND_TODO.md).
+
+**Build order (from the FLUTTER_CHANGES prompt):** ship **money (Tasks 1–3, 6) + errors/sessions (Task 7)** together — the app cannot close a COD job without them — then push (Task 9), then the smaller additions (Tasks 4, 5, 8), then the proof-photo cache (Task 11). Tasks 1–11 below are ordered by dependency, not ship priority.
 
 ## Global Constraints
 
 - Currency is **QAR**. Money amounts are **2-decimal-place strings** (e.g. `"250.00"`). Never parse an authoritative amount into a `double`/`int` for display or for sending back. Display via `qar()` / `amount2()` in `lib/widgets/fmt.dart`.
-- `paymentMethod` ∈ `{cash, pos, fawran}`.
+- `paymentMethod` ∈ `{cash, pos, fawran}`. Required only when `collectedAmount` > 0 (a `"0.00"`/refund-only submit may omit it, but if present it must be one of the three). If the customer paid **nothing** on a COD order, the driver is sent to **Fail**, not delivered with 0.
 - `feeUnpaidReason` ∈ `{seller_pays, customer_refused}`.
 - `reasonCode` ∈ `{customer_not_home, address_not_found, customer_refused, customer_unreachable, vehicle_issue, wrong_address, customer_requested_reschedule, cod_amount_dispute, other}`.
 - `paymentSplit` keys are payment methods; its values must sum to `collectedAmount`.
@@ -21,15 +23,21 @@
 - Forgot-password URL (verbatim): `https://ezzydelivery.qa/password/reset/request/`.
 - Every outgoing timestamp carries `Z` or an offset (use `DateTime.toUtc().toIso8601String()`).
 - **Additive only.** Keep every Phase 2/3 feature and every existing `ApiService` method. Spec Section 4 is stale for this repo — do not act on it.
-- Keep **trailing-slash** paths and **DRF Token** auth in `EzzyApiService` (see Assumptions) — this overrides the spec's Section 3 "no trailing slash" line, which does not apply to this Django backend.
+- **Show the server `message` verbatim** on every 403 / 409 / 422 / 429. These texts (BACKEND_CHANGES §1d, §5) are written for drivers — never replace them with a generic string.
+- **Order-drop rule:** on **403**, or **409 whose message is "This order was cancelled."**, remove the order from the local list and reload. On **any other 409**, keep the order, show the message, and reload that order so the driver can retry.
+- **Idempotent deliver:** a `/proof` retry of an order that already went through returns **200** with the delivered order — treat it as success, never a duplicate.
+- **`otp` delivery code:** the proof dialog always offers an optional code field. On the 422 code messages, keep the driver on the screen focused on that field. If the code was right but the delivery was refused for another reason, resend the **same** code next try.
+- **`proofUrl` is per-response and signed** — cache proof photos by order `id` + `updatedAt`, never by URL; on a 404 "expired" reload the order (Task 11).
+- **Sessions:** never re-login on app start — keep the session and refresh it (login is rate-limited, 429). On 401 "session expired" refresh once then sign-in; on 401 "account can no longer use the app" go to sign-in without retry; a second-phone sign-in signs this phone out — land on sign-in with no loop.
+- Wire transport is isolated to `EzzyApiService` + `task_mapper.dart`. The spec's clean contract (no trailing slash, these exact paths/field names) is authoritative; the running code currently uses trailing-slash `DeliveryTask` endpoints + DRF Token. Keep behavior transport-agnostic; switching paths/field names is a one-file change (see Assumptions).
 
 ## Review Focus
 
-- **Partial COD** (`collectedAmount` < `collect.amount`): the app must allow it and send it; the delivery still completes. — Task 3.
-- **Split that doesn't balance** (`paymentSplit` values ≠ `collectedAmount`): the dialog must block Save locally with a clear message, before any request. — Task 3.
-- **Offline COD deliver**: a queued `deliver` action must serialize and replay every payment/refund/signature/gps field unchanged after a cold start. — Task 2.
-- **403 / 409 on an order**: the order is removed from the local list, a refresh is triggered, and the **server's** message is shown (not a generic one). — Task 7.
-- **Odd money strings from the server** (`"250"`, `"250.000"`, `""`, non-numeric): display must not crash and must not silently mis-round the authoritative value. — Task 1.
+- **409 message-dependent drop**: "This order was cancelled." (and 403) must drop the order and reload; **every other 409** (e.g. "The office changed this order. Refresh and try again.") must keep it in the list. Getting this backwards loses live orders. — Task 7.
+- **Idempotent deliver retry**: a queued/retried `/proof` for an already-delivered order returns 200 and must surface as success, not an error or duplicate. — Tasks 2, 7.
+- **Partial / zero COD**: `collectedAmount` < `collect.amount` is allowed and sent; `collectedAmount` 0 on a COD order routes the driver to Fail rather than delivering. — Task 3.
+- **Split that doesn't balance** (`paymentSplit` values ≠ `collectedAmount`): the dialog blocks Save locally with a message, before any request. — Task 3.
+- **Offline COD deliver**: a queued `deliver` action serializes and replays every payment/refund/signature/gps field unchanged after a cold start. — Task 2.
 
 ---
 
@@ -161,15 +169,18 @@ test('deliver action serializes and replays every field after reload', () async 
 - [ ] **Step 1: Write failing widget tests**
 
 ```dart
-testWidgets('shows "Collect 250.00 QAR" and requires amount+method when collect present', ...);
+testWidgets('shows "Collect 250.00 QAR" and requires amount when collect present', ...);
+testWidgets('method required only once collectedAmount > 0', ...);
+testWidgets('collectedAmount 0 disables Save and points the driver to Fail', ...);
 testWidgets('partial payment (collected < amount) is allowed to Save', ...);
 testWidgets('split whose parts do not sum to collected blocks Save with a message', ...);
 testWidgets('pos/fawran reveals a Payment reference field', ...);
 testWidgets('fee>0 + fee not paid requires a feeUnpaidReason', ...);
+testWidgets('a Delivery code (otp) field is always present', ...);
 ```
 
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** — replace the integer COD block: gate on `order.collect != null`; header `Text('Collect ${qar(order.collect!.amount)}')`; amount field is a decimal `TextField` whose value is sent as a **string** (validate with a `^\d+(\.\d{1,2})?$` regex, no float round-trip); method dropdown (cash/pos/fawran); optional "paid two ways" expands cash/pos/fawran split fields with a local balance check (`_splitBalances`); `paymentReference` field shown for pos/fawran; when `collect.fee != "0.00"` a "customer paid the fee?" switch + `feeUnpaidReason` dropdown; a refund section when `order.refund != null` (switch `refundPaid` + amount). Add an optional signature capture (reuse `image_picker`, store the path in `signaturePath`). A drawn-canvas signature pad is out of scope here — accepting a signature **image** satisfies spec 2.8. `_canSave` requires photo + (collect==null || (collectedAmount valid && method chosen && split balances && fee reason when needed)).
+- [ ] **Step 3: Implement** — replace the integer COD block: gate on `order.collect != null`; header `Text('Collect ${qar(order.collect!.amount)}')`; amount field is a decimal `TextField` whose value is sent as a **string** (validate with a `^\d+(\.\d{1,2})?$` regex, no float round-trip); method dropdown (cash/pos/fawran); optional "paid two ways" expands cash/pos/fawran split fields with a local balance check (`_splitBalances`); `paymentReference` field shown for pos/fawran; when `collect.fee != "0.00"` a "customer paid the fee?" switch + `feeUnpaidReason` dropdown; a refund section when `order.refund != null` (switch `refundPaid` + amount). Add an optional signature capture (reuse `image_picker`, store the path in `signaturePath`). A drawn-canvas signature pad is out of scope here — accepting a signature **image** satisfies spec 2.8. Keep the `otp` field always visible (optional). `_canSave` requires photo + (collect==null || (collectedAmount valid && collectedAmount>0 && method chosen when >0 && split balances && fee reason when needed)). When `collectedAmount` is 0 on a COD order, disable Save and show "If the customer paid nothing, report a failed delivery." The 422-stays-on-screen behavior lives in Task 7 (the dialog itself just produces a valid `ProofResult`).
 - [ ] **Step 4: Run** — `flutter test test/proof_dialog_test.dart` → PASS.
 - [ ] **Step 5: Commit** — `feat(proof-ui): decimal COD, split, reference, unpaid-fee, refund in proof dialog`
 
@@ -239,21 +250,32 @@ class FailResult { final String reason; final String? reasonCode, photoPath; con
 
 ---
 
-### Task 7: Surface backend 4xx messages + drop order on 403/409
+### Task 7: Server messages, 4xx/429 handling, and order-drop rules
 
 **Files:**
-- Modify: `lib/services/api_exception.dart:40-50`, `lib/state/orders_provider.dart:149-162`
-- Test: `test/order_test.dart` or new `test/error_handling_test.dart`
+- Modify: `lib/services/api_exception.dart:1-54` (add `rateLimited`; verbatim messages), `lib/services/ezzy_api_service.dart:435-445` (map 429 → `rateLimited`), `lib/services/rest_api_service.dart` (same mapping), `lib/state/orders_provider.dart:149-162`
+- Test: new `test/error_handling_test.dart`
 
 **Interfaces:**
-- `ApiException.userMessage`: for `forbidden` and `conflict`, return `message` when non-empty, else the current fallback text.
-- `OrdersProvider._apply`: on a non-retryable `forbidden` or `conflict`, remove the order from `orders` locally, emit the server message, and `unawaited(fetch(silent:true))`.
+- `ApiErrorKind` gains `rateLimited` (HTTP 429). `_decode` maps `429 => rateLimited`.
+- `ApiException.userMessage`: for `forbidden`, `conflict`, `validation`, `notFound`, `rateLimited`, return the server `message` when non-empty, else the current fallback. (network/timeout/server keep the friendly retry copy.)
+- `ApiException.isRetryable` stays false for `rateLimited` (do not auto-retry 429 in the queue).
+- `OrdersProvider._apply`, on a non-retryable failure:
+  - `forbidden` **or** (`conflict` **and** `message` contains "cancelled"): remove the order from `orders`, emit the message, `unawaited(fetch(silent:true))`.
+  - any other `conflict`/`notFound`/`validation`/`rateLimited`: keep the order, roll back the optimistic change, emit the message; on a plain `conflict` also `unawaited(fetch(silent:true))`.
 
-- [ ] **Step 1: Write failing tests** — a forbidden `ApiException(forbidden,'This order was cancelled.')` has `userMessage == 'This order was cancelled.'`; after `deliver` fails with 403, the order is gone from `provider.orders` and the message was emitted on `provider.messages`.
+- [ ] **Step 1: Write failing tests**
+```dart
+test('429 maps to rateLimited and is not retryable', () { ... expect(e.kind, ApiErrorKind.rateLimited); expect(e.isRetryable, false); });
+test('userMessage returns the server message for 403/409/422/429', ...);
+test('deliver 403 removes the order and emits the server message', ...);
+test('deliver 409 "cancelled" removes the order; 409 "office changed" keeps it', ...);
+test('deliver 200 on an already-delivered retry is treated as success (no rollback)', ...);
+```
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement** both changes. Keep retryable kinds (network/timeout/server) queued as today.
-- [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit** — `feat(errors): show server 4xx message; drop order on 403/409 and refresh`
+- [ ] **Step 3: Implement** the enum + mappings + `_apply` branch. The 401 session flows (refresh-once then sign-in; "account can no longer use the app" → sign-in no-retry) already run through `onUnauthorized`/`AuthProvider.handleExpiredSession` — verify they surface the server message and don't loop; adjust only if they do. Retryable kinds (network/timeout/server) stay queued as today.
+- [ ] **Step 4: Run** — `flutter test test/error_handling_test.dart` → PASS.
+- [ ] **Step 5: Commit** — `feat(errors): verbatim 4xx/429 messages; message-aware 403/409 order drop`
 
 ---
 
@@ -292,11 +314,30 @@ class FailResult { final String reason; final String? reasonCode, photoPath; con
 - Modify (only where a test fails): `lib/services/ezzy_api_service.dart` (outgoing timestamps/offset), `lib/widgets/dialogs.dart:196-216` (postpone later-today message), `lib/models/task_mapper.dart` (city/zone, done in Task 1 — verify)
 - Test: new `test/wire_details_test.dart`
 
-- [ ] **Step 1: Write failing tests** — `LocationPing.toJson()['at']` ends in `Z`; `postpone` accepts a time later **today** (dialog returns non-null for `now + 2h`); `taskToOrder` maps `customer_city`→`city`, `customer_zone`→`zipCode`; order `id` is passed through verbatim (opaque, e.g. `SEM336-1003-AE155`).
+- [ ] **Step 1: Write failing tests** — `LocationPing.toJson()['at']` ends in `Z`; `postpone` accepts a time later **today** (dialog returns non-null for `now + 2h`); `taskToOrder` maps `customer_city`→`city`, `customer_zone`→`zipCode`; order `id` is passed through verbatim (opaque, e.g. `SEM336-1003-AE155`); `getOrders` omits blank `cursor`/`from`/`to`/`limit` from the query (blank = not sent); `LocationService` sends at most one ping/minute (already `AppConfig.locationInterval = 60s`; assert it) and treats a `rateLimited` from `/driver/location` as a silent back-off.
 - [ ] **Step 2: Run** → FAIL for any gap.
-- [ ] **Step 3: Implement** only the failing bits. Document in code comments that trailing slashes and DRF Token auth are intentional for this backend (per Assumptions), and that `postponeOrder` remains unsupported server-side until the backend adds an endpoint (Open Question a).
+- [ ] **Step 3: Implement** only the failing bits. Document in code comments that the trailing-slash/DRF-Token transport is the current backend (per Assumptions) and that `postponeOrder` remains unsupported server-side until the backend adds an endpoint (Open Question a). Keep the saved-session restore (no re-login on app start) as-is.
 - [ ] **Step 4: Run** — `flutter test` (whole suite) → PASS.
 - [ ] **Step 5: Commit** — `chore(wire): offset timestamps, zone/city mapping, postpone-today; document slash/auth`
+
+---
+
+### Task 11: Proof-photo cache by order id (signed `proofUrl`)
+
+**Files:**
+- Modify: `lib/widgets/task_card.dart:97-104,168-170` (`_proofImage`)
+- Test: new `test/proof_photo_test.dart`
+
+**Interfaces:**
+- Consumes: `Order.id`, `Order.updatedAt`, `Order.proofOfDelivery` (the per-response signed URL).
+
+**Why:** `proofUrl` changes on every response and expires after 7 days (BACKEND_CHANGES §1e). Keying an image cache on the URL defeats caching and reloads the photo every list refresh.
+
+- [ ] **Step 1: Write failing test** — the proof `Image.network` is built with a stable `key`/`cacheKey` derived from `order.id` + `order.updatedAt` (not the URL); on an image load error the card calls `OrdersProvider.fetch(silent:true)` once to refresh the (expired) link.
+- [ ] **Step 2: Run** → FAIL.
+- [ ] **Step 3: Implement** — give the network image a `ValueKey('${order.id}:${order.updatedAt}')` and an `errorBuilder` that triggers a one-shot refresh. (Optional: add `cached_network_image` with `cacheKey: order.id` if the team wants real disk caching — note it, don't add the dependency unless asked.)
+- [ ] **Step 4: Run** — `flutter test test/proof_photo_test.dart` → PASS.
+- [ ] **Step 5: Commit** — `feat(proof): cache proof photo by order id, refresh on expired link`
 
 ---
 

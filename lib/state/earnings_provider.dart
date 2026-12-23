@@ -18,6 +18,14 @@ class EarningsProvider extends ChangeNotifier {
   bool isLoading = false;
   String? error;
 
+  /// Forgets the signed-out driver. Does not notify: called before the next screen is built.
+  void reset() {
+    stats = null;
+    transactions = const [];
+    settlements = const [];
+    error = null;
+  }
+
   Future<void> setPeriod(String p) async {
     if (p == period) return;
     period = p;

@@ -124,3 +124,115 @@ Flutter app covers them:
   are not sent to the app at all.
 - **Returning a parcel to the shipper** at the door ("Returning"). The app's `/fail`
   records a failed attempt; staff then decide on a retry or a return.
+
+
+
+# EZZY Driver app (Flutter): to-do prompt
+
+Paste the block below into the Flutter driver app's coding agent. It is the counterpart of
+`docs/superpowers/plans/BACKEND_TODO.md`, which was the prompt for the backend.
+
+Before pasting, copy `docs/driver-app/FLUTTER_CHANGES.md` into the Flutter app repo as
+`docs/BACKEND_CHANGES.md`. The prompt points to its sections 1 to 5 for every field, rule
+and server message. Both files were checked against the server code on 2026-12-21.
+
+Not on the server yet, and needed before the app can be fully tested:
+- EZZY's Firebase project. The server needs its key file. The app needs
+  `google-services.json` and `GoogleService-Info.plist` from the same project. Until
+  then push sends nothing, and the app falls back to its 45-second poll.
+- A demo driver account. The office creates it with the `seed_driver_app_demo` command
+  once the owner approves a live run.
+
+````text
+You are updating the EZZY Driver app (Flutter, Android and iOS). Its backend is built at
+https://ezzydelivery.qa/api/v1/ and implements the existing contract in API.md exactly.
+The backend added some OPTIONAL fields and rules. Read docs/BACKEND_CHANGES.md
+(sections 1 to 5) before you start: it lists every field, rule and server message.
+
+Ground rules
+- Do not change any existing request or response shape. Add only what this list names.
+- Every new response field can be missing or null. Parse defensively.
+- Money amounts are decimal STRINGS with two places ("250.00"). Never turn them into
+  doubles, and send them back as strings.
+- On every 4xx, show the server's `message` exactly as sent. It is written for drivers.
+- Paths have no trailing slash. Every timestamp you send carries Z or an offset.
+- Test only with the demo driver account the EZZY office gives you, never on real
+  customer orders.
+- Update API.md and add tests for each change. Ask before changing anything outside
+  this list.
+
+Work in this order. Ship 1 and 2 together: without them the app cannot close a
+cash-on-delivery job.
+
+1. MONEY AT THE DOOR (blocks launch; section 1)
+   a. Parse `collect` and `refund` on Order. When `collect` is not null, show
+      "Collect <amount> QAR" on the order card and on the delivery screen.
+   b. Delivery screen, when `collect` is not null: ask what the customer paid
+      (`collectedAmount`, prefilled with `collect.amount`, editable for a part payment)
+      and how (`paymentMethod`: cash, pos or fawran). Allow a two-way payment with
+      `paymentSplit`; its parts must add up to `collectedAmount`. Ask for
+      `paymentReference` when the method is pos or fawran. When `collect.fee` is above
+      0, offer "Customer did not pay the fee" (`feeUnpaidReason`: seller_pays or
+      customer_refused). If the customer paid nothing, send the driver to Fail instead.
+   c. When `refund` is not null, the driver confirms the refund was handed over: send
+      `refundPaid=true` and `refundAmount`.
+   d. Send all of these as extra multipart text fields on POST /orders/{id}/proof.
+   e. Handle every /proof answer in section 1d. On 422, stay on the screen so the
+      driver can correct the entry. On 409, show the message and keep the order in the
+      list. A retry of a delivery that already went through returns 200: treat it as
+      success.
+   f. Delivery code: always offer an optional "Delivery code" field (`otp`). On 422
+      "Enter the delivery code the customer received." or "Wrong delivery code.",
+      focus that field. If the code was right but the delivery was refused for another
+      reason, keep the code and send it again with the next try.
+
+2. ERRORS AND SESSIONS (sections 2.1, 2.2, 3 and 5)
+   a. Show `message` from every 403, 409, 422 and 429.
+   b. On 403 for an order, or 409 "This order was cancelled.", remove the order from
+      the local list and reload. On any other 409, keep the order, show the message and
+      reload that order.
+   c. On 401 "Your session has expired. Sign in again.", call /auth/refresh once; if
+      that fails too, go to sign-in. On 401 "Your account can no longer use the app.
+      Contact operations.", go to sign-in, show the message, and do not retry.
+   d. Never sign in on app start. Keep the session and refresh it. Sign-in is limited to
+      10 tries per email in 15 minutes (429), and successful sign-ins count too.
+   e. If a refresh response is lost, retry with the SAME refresh token within 60
+      seconds. An older refresh token signs the driver out everywhere.
+   f. Signing in on a second phone signs the first phone out. The first phone then gets
+      401 and must land on sign-in cleanly, without a loop.
+
+3. PUSH (section 2.3)
+   Register the FCM token with POST /driver/devices ({token, platform: android|ios})
+   after sign-in and every time Firebase rotates it. On a data message
+   {"type":"orders_changed"}, reload the order list. Keep the 45-second poll as the
+   fallback. The app must be built against EZZY's Firebase project: the office gives you
+   google-services.json and GoogleService-Info.plist. Tokens from any other Firebase
+   project never receive anything.
+
+4. SMALLER ADDITIONS (sections 2.4 to 2.9)
+   - Send `lat` and `lng` with /proof and /fail when the phone has a fix.
+   - Add a `reasonCode` picker on /fail, and keep the free-text `reason`: it is still
+     required.
+   - Show `Order.note` on the order screen.
+   - Optional `photo` on /fail (multipart). Optional `signature` image on /proof.
+   - Sign-in screen: label the field "Email or username". Add a "Forgot password?" link
+     that opens https://ezzydelivery.qa/password/reset/request/ in the browser.
+
+5. PROOF PHOTO CACHE (section 1e)
+   `proofUrl` changes on every response and expires after 7 days. Cache proof photos by
+   order id plus `updatedAt`, never by URL. On 404 "This photo link has expired.",
+   reload the order.
+
+Do NOT build anything in section 4: the duty switch, cash hand-in, pickups from sellers,
+partial delivery, exchanges and returns. They stay in the EZZY web app.
+
+Done when:
+- A cash-on-delivery job can be delivered paid in cash, by POS with a reference, by
+  Fawran with a reference, split between cash and Fawran, and as a part payment.
+- A return job with a refund can be delivered only after the refund is confirmed.
+- Every message in sections 1d and 5 reaches the driver word for word, and the app
+  reacts as above (stay, reload, or drop the order).
+- After an office assignment, the job shows on the phone within seconds when push
+  works, and within 45 seconds when it does not.
+- Signing in on a second phone sends the first phone to sign-in, with no loop.
+````

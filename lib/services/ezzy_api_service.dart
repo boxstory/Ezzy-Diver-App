@@ -17,6 +17,7 @@ import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
 import '../models/parsed_address.dart';
+import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
@@ -44,7 +45,11 @@ class EzzyApiService implements ApiService {
   final http.Client _client;
 
   @override
-  void Function()? onUnauthorized;
+  void Function(String? message)? onUnauthorized;
+
+  /// The backend has no vehicles/ or avatar/ route.
+  @override
+  bool get canEditProfile => false;
 
   // ---------- auth ----------
 
@@ -91,8 +96,20 @@ class EzzyApiService implements ApiService {
   @override
   Future<OrdersPage> getOrders({DateTime? from, DateTime? to, String? cursor, int limit = 50}) async {
     final j = await _send('GET', 'driver/tasks/');
-    final list = (j as List).map((e) => taskToOrder((e as Map).cast<String, dynamic>())).toList();
+    // Tolerate an empty 200 body or a paginated {results:[…]} wrapper instead of
+    // throwing a TypeError on the bare-array assumption.
+    final raw = j is List ? j : (j is Map && j['results'] is List ? j['results'] as List : const []);
+    final list = raw.whereType<Map>().map((e) => taskToOrder(e.cast<String, dynamic>())).toList();
     return OrdersPage(list, nextCursor: null);
+  }
+
+  /// The task number (DLT-...) for a numeric task [id]. The orders API names
+  /// orders by task number; this resolves ids saved by older app versions.
+  Future<String> taskNumberFor(String id) async {
+    final j = await _send('GET', 'driver/tasks/$id/');
+    final number = j is Map ? j['dl_task_number'] : null;
+    if (number is String && number.isNotEmpty) return number;
+    throw const ApiException(ApiErrorKind.notFound, 'Order not found.');
   }
 
   @override
@@ -203,6 +220,25 @@ class EzzyApiService implements ApiService {
     final j = await _sendMultipartFiles('driver/tasks/$orderId/complete/', fields: fields, files: files);
     return _orderFrom(j, orderId);
   }
+
+  /// The legacy API lists neither open jobs nor returns; only taking a job is here.
+  @override
+  Future<List<OpenJob>> getOpenJobs() async => const [];
+
+  @override
+  Future<void> takeJob(int taskId) async {
+    await _send('POST', 'driver/tasks/$taskId/accept/', body: const {});
+  }
+
+  @override
+  Future<List<ParcelReturn>> getParcelsToReturn() async => const [];
+
+  @override
+  Future<void> handInParcel(String id) async =>
+      throw const ApiException(ApiErrorKind.validation, "Handing in a parcel isn't supported by this API");
+
+  @override
+  Future<CashSummary?> getCashSummary() async => null;
 
   @override
   Future<String> dailyReport(DateTime day) async => "Daily report isn't available from this server yet.";
@@ -467,7 +503,12 @@ class EzzyApiService implements ApiService {
     http.Response res;
     try {
       if (method == 'GET') {
-        res = await _client.get(uri, headers: headers).timeout(AppConfig.requestTimeout);
+        Future<http.Response> load() => _client.get(uri, headers: headers).timeout(AppConfig.requestTimeout);
+        try {
+          res = await load();
+        } on http.ClientException {
+          res = await load(); // the kept-open connection had been closed: loading again is safe
+        }
       } else if (method == 'PATCH') {
         headers['Content-Type'] = 'application/json';
         res = await _client
@@ -523,7 +564,8 @@ class EzzyApiService implements ApiService {
     if (res.statusCode >= 200 && res.statusCode < 300) return json;
     if (res.statusCode == 401 && auth) {
       await _session.clear();
-      onUnauthorized?.call();
+      final m = _message(json);
+      onUnauthorized?.call(m != null && m.isNotEmpty ? m : null);
     }
     final msg = _message(json) ?? 'HTTP ${res.statusCode}';
     final kind = switch (res.statusCode) {

@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:path_provider/path_provider.dart';
 import '../models/order.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
+import 'secure_cache.dart';
 
 /// A change the driver made that the server has not confirmed yet.
 class PendingAction {
@@ -75,58 +76,180 @@ class PendingAction {
 /// Saves unsent changes on the phone so a lost signal never loses work (gap 11).
 /// Actions are sent in the order they were made.
 class OfflineQueue {
+  OfflineQueue({Future<Directory> Function()? folder, SecureCache? cache})
+      : _folder = folder ?? getApplicationSupportDirectory,
+        _cache = cache ?? SecureCache();
+
+  /// Where photos wait. The camera leaves them in a cache Android may empty.
+  final Future<Directory> Function() _folder;
+
+  /// Encrypted-at-rest store: queued actions carry delivery codes and names.
+  final SecureCache _cache;
+  static const _fileKeys = ['path', 'photoPath', 'signaturePath'];
+
+  /// Orders with a change on its way right now, so it is never sent twice at once.
+  final _sending = <String>{};
+
   static const _key = 'ezzy_pending_actions';
   List<PendingAction>? _items;
   int _counter = 0;
 
-  Future<List<PendingAction>> items() async {
-    if (_items != null) return _items!;
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    _items = raw == null
-        ? []
-        : (jsonDecode(raw) as List).map((e) => PendingAction.fromJson((e as Map).cast<String, dynamic>())).toList();
+  /// False until the stored list has really been read. While it cannot be, new
+  /// changes wait in memory and nothing is written, or it would wipe the old ones.
+  bool _loaded = false;
+  Future<List<PendingAction>>? _loading;
+
+  /// False when the last change is only in memory: closing the app would lose it.
+  bool get saved => _saved;
+  bool _saved = true;
+
+  Future<List<PendingAction>> items() {
+    if (_loaded) return Future.value(_items!);
+    return _loading ??= _load().whenComplete(() => _loading = null);
+  }
+
+  Future<List<PendingAction>> _load() async {
+    final String? raw;
+    try {
+      raw = await _cache.read(_key);
+    } on SecureCacheLocked {
+      return _items ??= [];
+    }
+    final list = <PendingAction>[];
+    try {
+      final decoded = raw == null ? null : jsonDecode(raw);
+      if (decoded is List) {
+        for (final e in decoded) {
+          if (e is! Map) continue;
+          try {
+            list.add(PendingAction.fromJson(e.cast<String, dynamic>()));
+          } catch (_) {
+            // Drop a corrupt or legacy-schema entry rather than letting it throw
+            // and kill all offline sync (every Start/Deliver/Fail goes through here).
+          }
+        }
+      }
+    } catch (_) {
+      // Unreadable text: there is nothing to keep.
+    }
+    // What was done while the store could not be read comes after what was in it.
+    _items = [...list, ...?_items];
+    _loaded = true;
     return _items!;
   }
 
   Future<void> _persist() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, jsonEncode(_items!.map((e) => e.toJson()).toList()));
+    await items();
+    _saved = _loaded && await _cache.write(_key, jsonEncode(_items!.map((e) => e.toJson()).toList()));
   }
 
   Future<PendingAction> add(String orderId, String type, Map<String, dynamic> data) async {
-    final list = await items();
-    final a = PendingAction('${DateTime.now().microsecondsSinceEpoch}-${_counter++}', orderId, type, data, DateTime.now());
-    list.add(a);
+    final id = '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
+    final a = PendingAction(id, orderId, type, await _keepFiles(id, data), DateTime.now());
+    (await items()).add(a);
     await _persist();
     return a;
   }
 
   Future<void> remove(String id) async {
-    (await items()).removeWhere((a) => a.id == id);
+    final list = await items();
+    list.where((a) => a.id == id).forEach(_dropFiles);
+    list.removeWhere((a) => a.id == id);
     await _persist();
   }
 
   Future<bool> hasPendingFor(String orderId) async => (await items()).any((a) => a.orderId == orderId);
 
+  /// Copies the photos of a change somewhere they stay until it is sent. A photo
+  /// that cannot be copied is used from where it is.
+  Future<Map<String, dynamic>> _keepFiles(String id, Map<String, dynamic> data) async {
+    final kept = {...data};
+    for (final key in _fileKeys) {
+      final path = data[key];
+      if (path is! String || path.isEmpty || !File(path).existsSync()) continue;
+      try {
+        final dir = Directory('${(await _folder()).path}/waiting')..createSync(recursive: true);
+        kept[key] = File(path).copySync('${dir.path}/$id-$key${_extension(path)}').path;
+      } catch (_) {
+        // Keep the camera's own file.
+      }
+    }
+    return kept;
+  }
+
+  static String _extension(String path) {
+    final name = path.split(RegExp(r'[/\\]')).last;
+    final dot = name.lastIndexOf('.');
+    return dot < 0 ? '' : name.substring(dot);
+  }
+
+  /// Deletes only the copies made by [_keepFiles].
+  void _dropFiles(PendingAction a) {
+    for (final key in _fileKeys) {
+      final path = a.data[key];
+      if (path is! String || !path.contains('/waiting/${a.id}-')) continue;
+      try {
+        File(path).deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  /// Sends one change. A photo that is gone can never be sent: that is an answer
+  /// for the driver, not something to try for ever.
+  Future<Order> send(PendingAction a, ApiService api) async {
+    _sending.add(a.orderId);
+    try {
+      return await a.run(api);
+    } on FileSystemException {
+      throw const ApiException(
+          ApiErrorKind.validation, 'The photo is no longer on this phone. Please record it again.');
+    } on IOException catch (e) {
+      // Any other connection trouble (say, a Wi-Fi login page breaking the secure
+      // connection) must keep the change: it can hold a delivery and its cash.
+      throw ApiException(ApiErrorKind.network, '$e');
+    } finally {
+      _sending.remove(a.orderId);
+    }
+  }
+
   Future<void> clear() async {
+    (await items()).forEach(_dropFiles);
     _items = [];
+    _loaded = true; // Wiped on purpose, whatever was stored.
     await _persist();
   }
 
-  /// Sends queued actions in order. Stops at the first one that still cannot be
-  /// sent (no signal), and drops ones the server rejects for good, reporting them.
-  Future<({List<Order> synced, List<String> rejected})> flush(ApiService api) async {
+  /// Sends queued actions in order. Stops when there is no signal. An order the
+  /// server cannot save just now waits without holding up the others. Ones the
+  /// server refuses for good are dropped and reported.
+  Future<({List<Order> synced, List<({String orderId, String reason})> rejected})> flush(ApiService api) async {
+    if (!_saved) await _persist();
     final synced = <Order>[];
-    final rejected = <String>[];
+    final rejected = <({String orderId, String reason})>[];
+    final waiting = <String>{};
     for (final a in List.of(await items())) {
+      // Later changes to an order must not overtake the first one.
+      if (waiting.contains(a.orderId) || _sending.contains(a.orderId)) {
+        waiting.add(a.orderId);
+        continue;
+      }
       try {
-        synced.add(await a.run(api));
+        synced.add(await send(a, api));
         await remove(a.id);
       } on ApiException catch (e) {
-        if (e.isRetryable) break;
         if (e.kind == ApiErrorKind.unauthorized) break; // keep it until the driver signs in again
-        rejected.add('${a.orderId}: ${e.userMessage}');
+        if (e.kind == ApiErrorKind.server || e.kind == ApiErrorKind.rateLimited) {
+          waiting.add(a.orderId);
+          continue;
+        }
+        if (e.isRetryable) break;
+        rejected.add((orderId: a.orderId, reason: e.userMessage));
+        await remove(a.id);
+      } catch (_) {
+        // Not an ApiException: a malformed queued action that can never be
+        // replayed (e.g. a missing field). Drop it so it doesn't re-fail on
+        // every flush and block this order's later changes for ever.
+        rejected.add((orderId: a.orderId, reason: 'It may not have been saved. Open the order and check it.'));
         await remove(a.id);
       }
     }

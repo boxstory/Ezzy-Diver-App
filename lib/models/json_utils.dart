@@ -6,8 +6,13 @@ String jstr(Object? v, [String fallback = '']) => v?.toString() ?? fallback;
 String? jstrOrNull(Object? v) => v?.toString();
 
 /// Money and other decimals arrive as strings (`str(Decimal)`); keep them as
-/// display strings so no precision is lost. Falls back to "0".
-String jmoney(Object? v) => v == null ? '0' : v.toString();
+/// display strings so no precision is lost. Null, empty or whitespace → "0", so
+/// a blank server amount never renders as a bare " QAR".
+String jmoney(Object? v) {
+  if (v == null) return '0';
+  final s = v.toString().trim();
+  return s.isEmpty ? '0' : s;
+}
 
 /// Normalises a money value to a plain, lossless display string. A backend
 /// Decimal string is kept verbatim (so "250.00" stays "250.00"); an integer

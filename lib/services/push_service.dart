@@ -25,8 +25,11 @@ class PushService {
   @visibleForTesting
   Stream<RemoteMessage>? debugOnMessage;
 
-  /// [onOrdersChanged] runs when a push says orders changed.
-  Future<void> start(void Function() onOrdersChanged) async {
+  /// [onOrdersChanged] runs when a push says orders changed. Android shows the
+  /// "New order assigned" alert itself while the app is closed; with the app open
+  /// it does not, so [onNewOrder] must. [onOpened] runs when the alert is tapped.
+  Future<void> start(void Function() onOrdersChanged,
+      {void Function(String title)? onNewOrder, void Function()? onOpened}) async {
     try {
       final String? token;
       final Stream<RemoteMessage> onMessage;
@@ -39,11 +42,19 @@ class PushService {
         await m.requestPermission();
         token = await m.getToken();
         _onToken = m.onTokenRefresh.listen((t) => _api.registerDevice(t, Platform.operatingSystem).catchError((_) {}));
-        _onOpened = FirebaseMessaging.onMessageOpenedApp.listen((_) => onOrdersChanged());
+        _onOpened = FirebaseMessaging.onMessageOpenedApp.listen((_) {
+          onOrdersChanged();
+          onOpened?.call();
+        });
+        if (await m.getInitialMessage() != null) onOpened?.call();
         onMessage = FirebaseMessaging.onMessage;
       }
       if (token != null) await _api.registerDevice(token, Platform.operatingSystem);
-      _onMessage = onMessage.listen((_) => onOrdersChanged());
+      _onMessage = onMessage.listen((m) {
+        onOrdersChanged();
+        final title = m.notification?.title;
+        if (title != null) onNewOrder?.call(title);
+      });
       available = true;
     } catch (_) {
       available = false; // Firebase not configured yet: polling still works.

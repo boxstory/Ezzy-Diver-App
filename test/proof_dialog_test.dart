@@ -107,7 +107,7 @@ void main() {
       await tester.pump();
       expect(find.textContaining('Collect'), findsWidgets);
       expect(find.textContaining('QAR 250.00'), findsWidgets);
-      expect(find.widgetWithText(TextField, 'Delivery code from customer (optional)'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Delivery code (optional)'), findsOneWidget);
     });
 
     testWidgets('amount field prefills collect.amount (cod + fee), not just cod', (tester) async {

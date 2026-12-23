@@ -63,6 +63,11 @@ void main() {
     await tester.pump();
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 4);
 
+    // Opening COD reloads the money figures: let that chain of calls finish.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+
     // Replace the tree so HomeShell.dispose cancels the auto-refresh timer.
     await tester.pumpWidget(const SizedBox());
     await tester.pump();

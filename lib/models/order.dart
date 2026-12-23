@@ -1,6 +1,9 @@
 import 'package:intl/intl.dart';
 
 import 'json_utils.dart';
+import 'task_info.dart';
+
+export 'task_info.dart';
 
 /// The money the driver collects at the door, kept as lossless decimal strings
 /// (QAR). [amount] is the single figure the driver asks for; [cod] is the
@@ -23,7 +26,7 @@ class Collect {
       amount: money2(j['amount']),
       cod: money2(j['cod']),
       fee: money2(j['fee']),
-      currency: (j['currency'] as String?) ?? 'QAR',
+      currency: jstr(j['currency'], 'QAR'),
     );
   }
 
@@ -41,7 +44,7 @@ class Refund {
     if (j is! Map) return null;
     return Refund(
       amount: money2(j['amount']),
-      currency: (j['currency'] as String?) ?? 'QAR',
+      currency: jstr(j['currency'], 'QAR'),
     );
   }
 
@@ -138,7 +141,7 @@ class OrderItem {
   const OrderItem(this.name, this.quantity);
 
   factory OrderItem.fromJson(Map<String, dynamic> j) =>
-      OrderItem(j['name'] as String, (j['quantity'] as num).toInt());
+      OrderItem(jstr(j['name']), jint(j['quantity']));
   Map<String, dynamic> toJson() => {'name': name, 'quantity': quantity};
 }
 
@@ -152,6 +155,8 @@ class GeoPoint {
     if (j is! Map) return null;
     final lat = j['lat'], lng = j['lng'];
     if (lat is! num || lng is! num) return null;
+    // 0,0 is a pin nobody set, not a place in the sea off Africa.
+    if (lat == 0 && lng == 0) return null;
     return GeoPoint(lat.toDouble(), lng.toDouble());
   }
 
@@ -188,6 +193,11 @@ class TimeWindow {
     final now = DateTime.now();
     final sameDay = s.year == now.year && s.month == now.month && s.day == now.day;
     final day = sameDay ? '' : '${DateFormat('EEE, MMM d').format(s)} ';
+    final e = end?.toLocal();
+    // No slot was chosen: the server sends the whole day.
+    if (s.hour == 0 && s.minute == 0 && e != null && e.hour == 23 && e.minute == 59) {
+      return sameDay ? 'Today' : day.trim();
+    }
     final t = DateFormat('h:mm a');
     return end == null ? '$day${t.format(s)}' : '$day${t.format(s)} - ${t.format(end!.toLocal())}';
   }
@@ -242,6 +252,9 @@ class Order {
   final Place? pickupPlace;
   final Store? pickupStore;
 
+  /// What the PWA card shows beyond the order itself; null on an older server.
+  final TaskInfo? info;
+
   const Order({
     required this.id,
     required this.recipientName,
@@ -271,9 +284,38 @@ class Order {
     this.dropoffPlace,
     this.pickupPlace,
     this.pickupStore,
+    this.info,
   });
 
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
+
+  /// The number the seller and the PWA use; the task number when there is none.
+  String get displayNumber => (info?.orderNumber ?? '').isEmpty ? id : info!.orderNumber;
+
+  /// Given to this driver but not accepted yet (the PWA's Assigned tab).
+  bool get needsAccept =>
+      status.isActive && status != OrderStatus.inProgress && info?.taskStatus == 'assigned';
+
+  /// The PWA's wording. Falls back to [status] while a change waits to sync,
+  /// because the server's exact status is then out of date.
+  String get statusLabel {
+    if (pendingSync || status == OrderStatus.postponed) return status.label;
+    return switch (info?.taskStatus) {
+      'assigned' => 'Assigned',
+      'accepted' => 'Accepted',
+      'picked_up' => 'Picked Up',
+      'start_ride' || 'in_transit' || 'out_for_delivery' => 'In Transit',
+      'contacted' => 'Contacted',
+      'non_reachable' => 'Non Reachable',
+      'partial_delivery' => 'Partial Delivery',
+      'returned_to_shipper' => 'Returned',
+      _ => status.label,
+    };
+  }
+
+  /// Drop-off as one line, without the blank parts.
+  String get dropoffText => [address, city].where((s) => s.trim().isNotEmpty).join(', ');
+  String get pickupText => [pickupAddress, pickupCity].where((s) => s.trim().isNotEmpty).join(', ');
 
   Order copyWith({
     TimeWindow? deliveryWindow,
@@ -289,6 +331,7 @@ class Order {
     bool? pendingSync,
     GeoPoint? location,
     Place? dropoffPlace,
+    TaskInfo? info,
     bool clearCompletedAt = false,
   }) {
     return Order(
@@ -320,6 +363,7 @@ class Order {
       dropoffPlace: dropoffPlace ?? this.dropoffPlace,
       pickupPlace: pickupPlace,
       pickupStore: pickupStore,
+      info: info ?? this.info,
     );
   }
 
@@ -329,35 +373,39 @@ class Order {
     final pick = (j['pickup'] as Map?)?.cast<String, dynamic>() ?? const {};
     final recipient = (j['recipient'] as Map?)?.cast<String, dynamic>() ?? const {};
     return Order(
-      id: j['id'] as String,
-      recipientName: (recipient['name'] ?? '') as String,
-      recipientPhone: recipient['phone'] as String?,
-      address: (drop['address'] ?? '') as String,
-      city: (drop['city'] ?? '') as String,
-      zipCode: (drop['zip'] ?? '') as String,
+      id: jstr(j['id']),
+      recipientName: jstr(recipient['name']),
+      recipientPhone: jstrOrNull(recipient['phone']),
+      address: jstr(drop['address']),
+      city: jstr(drop['city']),
+      zipCode: jstr(drop['zip']),
       location: GeoPoint.fromJson(drop['location']),
       deliveryWindow: TimeWindow.fromJson(drop['window']),
-      pickupAddress: (pick['address'] ?? '') as String,
-      pickupCity: (pick['city'] ?? '') as String,
-      pickupZipCode: (pick['zip'] ?? '') as String,
+      pickupAddress: jstr(pick['address']),
+      pickupCity: jstr(pick['city']),
+      pickupZipCode: jstr(pick['zip']),
       pickupLocation: GeoPoint.fromJson(pick['location']),
       pickupWindow: TimeWindow.fromJson(pick['window']),
-      status: OrderStatus.fromWire((j['status'] ?? 'pending') as String),
-      items: ((j['items'] as List?) ?? const [])
-          .map((e) => OrderItem.fromJson((e as Map).cast<String, dynamic>()))
+      status: OrderStatus.fromWire(jstr(j['status'], 'pending')),
+      // Skip any non-map item and coerce fields so one bad line item never
+      // throws a TypeError that fails the whole orders page.
+      items: jlist(j['items'])
+          .whereType<Map>()
+          .map((e) => OrderItem.fromJson(e.cast<String, dynamic>()))
           .toList(),
       completedAt: _date(j['completedAt']),
-      failureReason: j['failureReason'] as String?,
-      codAmount: (j['codAmount'] as num?)?.toInt(),
+      failureReason: jstrOrNull(j['failureReason']),
+      codAmount: jintOrNull(j['codAmount']),
       collect: Collect.fromJson(j['collect']),
       refund: Refund.fromJson(j['refund']),
-      note: j['note'] as String?,
-      paymentMethod: j['paymentMethod'] as String?,
-      proofOfDelivery: j['proofUrl'] as String?,
+      note: jstrOrNull(j['note']),
+      paymentMethod: jstrOrNull(j['paymentMethod']),
+      proofOfDelivery: jstrOrNull(j['proofUrl']),
       updatedAt: _date(j['updatedAt']),
       dropoffPlace: Place.fromJson(drop['place']),
       pickupPlace: Place.fromJson(pick['place']),
       pickupStore: Store.fromJson(pick['store']),
+      info: TaskInfo.fromJson(j['card']),
     );
   }
 
@@ -392,6 +440,7 @@ class Order {
         'note': note,
         'paymentMethod': paymentMethod,
         'proofUrl': proofOfDelivery,
+        'card': info?.toJson(),
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
       };
 }

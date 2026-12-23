@@ -48,7 +48,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             );
           }
           final t = snap.data!;
-          final isDebit = t.amount.startsWith('-');
+          final isDebit = t.isOut;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -59,7 +59,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                     Text(t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                         style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     const SizedBox(height: 6),
-                    Text('${isDebit ? '' : '+'}${amount2(t.amount)} QR',
+                    Text('${isDebit ? '-' : '+'}${amount2(t.signedAmount.replaceFirst(RegExp('^[+-]'), ''))} QAR',
                         style: TextStyle(
                             color: isDebit ? EzzyColors.gold : Colors.white,
                             fontSize: 30,
@@ -94,9 +94,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                 icon: Icons.account_balance_wallet,
                 child: Column(
                   children: [
-                    _row('COD in-hand', '${amount2(t.codInHandAfter)} QR'),
-                    _row('Wallet balance', '${amount2(t.walletBalanceAfter)} QR'),
-                    _row('Pending earnings', '${amount2(t.pendingEarningsAfter)} QR'),
+                    _row('COD in-hand', '${amount2(t.codInHandAfter)} QAR'),
+                    _row('Wallet balance', '${amount2(t.walletBalanceAfter)} QAR'),
+                    _row('Pending earnings', '${amount2(t.pendingEarningsAfter)} QAR'),
                   ],
                 ),
               ),

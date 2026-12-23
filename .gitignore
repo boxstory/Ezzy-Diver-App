@@ -15,3 +15,12 @@ pubspec.lock.bak
 *.env
 *.local
 .superpowers/
+
+# Firebase config (environment-specific; each dev/CI supplies their own)
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+
+# Server keys never belong in the app.
+ezzy-private/
+*_credentials.json
+*firebase-adminsdk*.json

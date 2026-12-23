@@ -37,6 +37,23 @@ class Transaction {
     this.createdAt,
   });
 
+  /// The customers' cash passing through the driver's hands: never his earnings.
+  static const _cashOut = {'cod_deposit', 'cod_driver_settle', 'cod_return', 'door_refund'};
+  static const _cashIn = {'cod_collection', 'fee_collection'};
+  bool get isCustomerCash => _cashOut.contains(type) || _cashIn.contains(type);
+
+  /// The amount as it moves for the driver, with its sign. The server books cash
+  /// handed in or refunded as a positive number; here it leaves his hands.
+  String get signedAmount {
+    final raw = amount.trim();
+    final negative = raw.startsWith('-');
+    final plain = negative ? raw.substring(1) : raw;
+    if ((double.tryParse(plain) ?? 0) == 0) return plain;
+    return negative != _cashOut.contains(type) ? '-$plain' : '+$plain';
+  }
+
+  bool get isOut => signedAmount.startsWith('-');
+
   factory Transaction.fromJson(Map<String, dynamic> j) => Transaction(
         code: jstr(j['transaction_code']),
         type: jstr(j['transaction_type']),

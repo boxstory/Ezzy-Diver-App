@@ -8,11 +8,20 @@ class ProfileProvider extends ChangeNotifier {
   ProfileProvider(this._api);
   final ApiService _api;
 
+  /// False when the server has no vehicle/photo editing; hide those actions.
+  bool get canEditProfile => _api.canEditProfile;
+
   DriverProfile? profile;
   bool isLoading = false;
   bool savingAvailability = false;
   bool savingAvatar = false;
   String? error;
+
+  /// Forgets the signed-out driver. Does not notify: called before the next screen is built.
+  void reset() {
+    profile = null;
+    error = null;
+  }
 
   Future<void> load() async {
     isLoading = true;

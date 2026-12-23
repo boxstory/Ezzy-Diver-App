@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
@@ -16,9 +17,14 @@ import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
 import '../models/parsed_address.dart';
+import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
+
+/// Outcome of a token refresh. [unreachable] means the refresh *response was
+/// lost* (no answer), which must not sign the driver out — see [RestApiService._refresh].
+enum _RefreshOutcome { refreshed, rejected, unreachable }
 
 /// Talks to the REST backend described in docs/API.md (gap 1).
 class RestApiService implements ApiService {
@@ -30,10 +36,19 @@ class RestApiService implements ApiService {
   final Uri _base;
   final SessionStore _session;
   final http.Client _client;
-  Future<bool>? _refreshing;
+  Future<_RefreshOutcome>? _refreshing;
 
   @override
-  void Function()? onUnauthorized;
+  void Function(String? message)? onUnauthorized;
+
+  /// Backoff before retrying a refresh whose response was lost. A test seam so
+  /// the retry can be exercised without a real delay.
+  @visibleForTesting
+  Duration refreshRetryBackoff = const Duration(seconds: 1);
+
+  /// The backend has no vehicles/ or avatar/ route.
+  @override
+  bool get canEditProfile => false;
 
   // ---------- auth ----------
 
@@ -57,18 +72,36 @@ class RestApiService implements ApiService {
     }
   }
 
-  /// Swaps the refresh token for a new access token. Only one refresh runs at a time.
-  Future<bool> _refresh() {
+  /// Swaps the refresh token for a new access token. Only one refresh runs at a
+  /// time. A refresh whose *response is lost* (timeout / dropped connection) is
+  /// retried with the SAME refresh token — the backend honours it for 60 seconds
+  /// (docs/BACKEND_CHANGES.md, Sessions) — rather than signing the driver out on
+  /// a momentary blip. A refresh the server actually answers (any status) is its
+  /// verdict and is final.
+  Future<_RefreshOutcome> _refresh() {
     return _refreshing ??= () async {
       try {
-        final current = await _session.load();
-        if (current?.refreshToken == null) return false;
-        final j = await _send('POST', 'auth/refresh',
-            body: {'refreshToken': current!.refreshToken}, auth: false, retryOn401: false);
-        await _session.save(AuthSession.fromJson(j as Map<String, dynamic>));
-        return true;
+        final token = (await _session.load())?.refreshToken;
+        if (token == null) return _RefreshOutcome.rejected;
+        const maxTries = 4; // 1 try + 3 retries; ~7s of backoff, well under 60s
+        for (var i = 0; i < maxTries; i++) {
+          try {
+            final j = await _send('POST', 'auth/refresh',
+                body: {'refreshToken': token}, auth: false, retryOn401: false);
+            await _session.save(AuthSession.fromJson(j as Map<String, dynamic>));
+            return _RefreshOutcome.refreshed;
+          } on ApiException catch (e) {
+            // A response we received (any status) is the server's verdict: stop.
+            if (e.statusCode != null) return _RefreshOutcome.rejected;
+            // No response — the refresh was lost. Retry with the same token.
+            if (i == maxTries - 1) return _RefreshOutcome.unreachable;
+            await Future<void>.delayed(refreshRetryBackoff * (1 << i));
+          }
+        }
+        return _RefreshOutcome.unreachable;
       } catch (_) {
-        return false;
+        // An unexpected error is treated as a lost response, not a sign-out.
+        return _RefreshOutcome.unreachable;
       } finally {
         _refreshing = null;
       }
@@ -181,10 +214,39 @@ class RestApiService implements ApiService {
   }
 
   @override
+  Future<List<OpenJob>> getOpenJobs() async {
+    final j = await _send('GET', 'driver/jobs');
+    final raw = (j is Map && j['jobs'] is List) ? j['jobs'] as List : const [];
+    return raw.whereType<Map>().map((e) => OpenJob.fromJson(e.cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<void> takeJob(int taskId) async =>
+      throw const ApiException(ApiErrorKind.validation, "Taking a job isn't supported by this API");
+
+  @override
+  Future<List<ParcelReturn>> getParcelsToReturn() async {
+    // Reached straight from handIn (which catches only ApiException), so a
+    // malformed 2xx body must never throw a TypeError out of it.
+    final j = await _send('GET', 'driver/returns');
+    final raw = (j is Map && j['returns'] is List) ? j['returns'] as List : const [];
+    return raw.whereType<Map>().map((e) => ParcelReturn.fromJson(e.cast<String, dynamic>())).toList();
+  }
+
+  @override
+  Future<void> handInParcel(String id) async {
+    await _send('POST', 'driver/returns/${Uri.encodeComponent(id)}/hand-in', body: const {});
+  }
+
+  @override
+  Future<CashSummary?> getCashSummary() async =>
+      CashSummary.fromJson((await _send('GET', 'driver/cash') as Map).cast<String, dynamic>());
+
+  @override
   Future<String> dailyReport(DateTime day) async {
     final d = '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
-    final j = await _send('GET', 'driver/reports/daily', query: {'date': d}) as Map<String, dynamic>;
-    return (j['report'] ?? '') as String;
+    final j = await _send('GET', 'driver/reports/daily', query: {'date': d});
+    return (j is Map && j['report'] != null) ? j['report'].toString() : '';
   }
 
   @override
@@ -239,8 +301,8 @@ class RestApiService implements ApiService {
   @override
   Future<List<Settlement>> getSettlements({String? status}) async {
     final j = await _send('GET', 'driver/settlements', query: {if (status != null) 'status': status});
-    final raw = (j is Map && j['settlements'] is List) ? j['settlements'] as List : (j as List? ?? const []);
-    return raw.map((e) => Settlement.fromJson((e as Map).cast<String, dynamic>())).toList();
+    final raw = (j is Map && j['settlements'] is List) ? j['settlements'] as List : (j is List ? j : const []);
+    return raw.whereType<Map>().map((e) => Settlement.fromJson(e.cast<String, dynamic>())).toList();
   }
 
   @override
@@ -404,8 +466,8 @@ class RestApiService implements ApiService {
   Order _order(Object? j) => Order.fromJson((j as Map).cast<String, dynamic>());
 
   List<Transaction> _txnList(Object? j) {
-    final raw = (j is Map && j['transactions'] is List) ? j['transactions'] as List : (j as List? ?? const []);
-    return raw.map((e) => Transaction.fromJson((e as Map).cast<String, dynamic>())).toList();
+    final raw = (j is Map && j['transactions'] is List) ? j['transactions'] as List : (j is List ? j : const []);
+    return raw.whereType<Map>().map((e) => Transaction.fromJson(e.cast<String, dynamic>())).toList();
   }
 
   String _ymd(DateTime d) =>
@@ -438,7 +500,16 @@ class RestApiService implements ApiService {
 
     http.Response res;
     try {
-      res = await http.Response.fromStream(await _client.send(req).timeout(timeout));
+      Future<http.Response> send(http.BaseRequest r) async =>
+          http.Response.fromStream(await _client.send(r).timeout(timeout));
+      try {
+        res = await send(req);
+      } on http.ClientException {
+        // The kept-open connection had been closed. Loading again is safe; a
+        // change is not sent twice here, the offline queue looks after it.
+        if (req.method != 'GET') rethrow;
+        res = await send((await build())..headers.addAll(req.headers));
+      }
     } on TimeoutException {
       throw const ApiException(ApiErrorKind.timeout, 'Request timed out');
     } on SocketException catch (e) {
@@ -448,14 +519,37 @@ class RestApiService implements ApiService {
     }
 
     if (res.statusCode == 401 && auth && retryOn401) {
-      if (await _refresh()) {
-        return _sendRaw(build, auth: auth, retryOn401: false, timeout: timeout);
+      final message = _messageOf(res);
+      // A switched-off account ("...can no longer use the app...") is final:
+      // show its message and sign out without a pointless refresh (spec §2c).
+      if (!_accountDisabled(message)) {
+        final outcome = await _refresh();
+        if (outcome == _RefreshOutcome.refreshed) {
+          return _sendRaw(build, auth: auth, retryOn401: false, timeout: timeout);
+        }
+        // Lost refresh response: keep the session so the next call retries with
+        // the same (still-valid for 60s) refresh token, rather than sign out.
+        if (outcome == _RefreshOutcome.unreachable) return _decode(res);
       }
       await _session.clear();
-      onUnauthorized?.call();
+      onUnauthorized?.call(message.isEmpty ? null : message);
     }
     return _decode(res);
   }
+
+  /// The server's `{"message": "..."}` text, or '' when there is none.
+  static String _messageOf(http.Response res) {
+    if (res.body.isEmpty) return '';
+    try {
+      final j = jsonDecode(res.body);
+      if (j is Map && j['message'] is String) return j['message'] as String;
+    } catch (_) {}
+    return '';
+  }
+
+  /// A 401 that means the account was switched off, not merely expired.
+  static bool _accountDisabled(String message) =>
+      message.toLowerCase().contains('no longer use');
 
   Object? _decode(http.Response res) {
     Object? json;

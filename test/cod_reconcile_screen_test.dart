@@ -20,7 +20,7 @@ void main() {
     expect(find.text('Settle COD'), findsOneWidget);
     expect(find.text('Michael Davis'), findsOneWidget);
     expect(find.text('Sara Hassan'), findsOneWidget);
-    expect(find.text('Submit'), findsOneWidget);
+    expect(find.text('Select orders to submit'), findsOneWidget);
   });
 
   testWidgets('select all then submit settles everything and shows a snackbar', (tester) async {
@@ -31,9 +31,13 @@ void main() {
 
     await tester.tap(find.text('Select all'));
     await tester.pump();
-    await tester.ensureVisible(find.text('Submit'));
+    final submit = find.textContaining('Submit QAR');
+    await tester.ensureVisible(submit);
     await tester.pump();
-    await tester.tap(find.text('Submit'));
+    await tester.tap(submit);
+    await tester.pumpAndSettle(); // nothing is sent before the driver confirms
+    expect(find.text('All COD settled'), findsNothing);
+    await tester.tap(find.text('Yes, submit'));
     await tester.pump(); // submitting
     await tester.pump(const Duration(milliseconds: 600)); // submit future resolves
     await tester.pump(); // continuation: showSnackBar scheduled
@@ -52,7 +56,7 @@ void main() {
     // Select one task, then pick POS (valid only for a single submit).
     await tester.tap(find.byType(CheckboxListTile).first);
     await tester.pump();
-    final pos = find.widgetWithText(ChoiceChip, 'POS');
+    final pos = find.widgetWithText(ChoiceChip, 'Card / POS');
     await tester.ensureVisible(pos);
     await tester.pump();
     await tester.tap(pos);
@@ -61,10 +65,10 @@ void main() {
     // Add a second task → bulk; POS is no longer offered.
     await tester.tap(find.text('Select all'));
     await tester.pump();
-    expect(find.widgetWithText(ChoiceChip, 'POS'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Card / POS'), findsNothing);
 
-    // The selected method must remain truthful: CASH is now selected.
-    final cash = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'CASH'));
+    // The selected method must remain truthful: Cash is now selected.
+    final cash = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Cash'));
     expect(cash.selected, isTrue);
   });
 }

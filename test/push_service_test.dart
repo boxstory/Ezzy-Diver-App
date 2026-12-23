@@ -23,7 +23,8 @@ void main() {
     push.debugOnMessage = messages.stream;
 
     var changed = 0;
-    await push.start(() => changed++);
+    final alerts = <String>[];
+    await push.start(() => changed++, onNewOrder: alerts.add);
 
     expect(api.devices.length, 1);
     expect(api.devices.first.first, 'tok-123');
@@ -32,6 +33,12 @@ void main() {
     messages.add(const RemoteMessage());
     await Future<void>.delayed(Duration.zero);
     expect(changed, 1);
+    expect(alerts, isEmpty); // A silent refresh says nothing to the driver.
+
+    messages.add(const RemoteMessage(notification: RemoteNotification(title: 'New order assigned')));
+    await Future<void>.delayed(Duration.zero);
+    expect(changed, 2);
+    expect(alerts, ['New order assigned']);
 
     await messages.close();
     await push.stop();

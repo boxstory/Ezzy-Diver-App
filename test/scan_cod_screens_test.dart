@@ -46,7 +46,7 @@ void main() {
 
     expect(find.text('COD In-Hand'), findsOneWidget);
     expect(find.text('To collect'), findsOneWidget);
-    expect(find.text('Collected — pending settlement'), findsOneWidget);
-    expect(find.textContaining('QR'), findsWidgets);
+    expect(find.textContaining('Collected — '), findsOneWidget);
+    expect(find.textContaining('QAR'), findsWidgets);
   });
 }
