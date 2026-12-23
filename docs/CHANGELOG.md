@@ -6,6 +6,13 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-23
 - ui: This Week rating uses a gold Material star icon instead of the ⭐ emoji.
+- contact: call-log contact proof (Android only). After the driver taps Call, the app reads the
+  outgoing cellular call log and reports attempt times and call durations to
+  `POST orders/<id>/contact` as dispute/SLA evidence. Informational only: it does not change
+  task status. Permission: the `call_log` plugin makes the app request the Android **Phone**
+  permission group (READ_CALL_LOG, WRITE_CALL_LOG, READ_PHONE_STATE, READ_PHONE_NUMBERS), not
+  just call-log read. Reporting is best-effort (sent once, not queued or retried); the backend request is in
+  `docs/BACKEND_CHANGES.md` (2.10).
 
 ## 2026-12-22
 - ui: review fixes — finish QAR sweep (earnings breakdown tiles), mirror the wallet gold glow

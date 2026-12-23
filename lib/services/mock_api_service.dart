@@ -1,5 +1,6 @@
 import 'dart:io';
 import '../models/order.dart';
+import '../models/contact.dart';
 import '../models/driver_profile.dart';
 import '../models/driver_vehicle.dart';
 import '../models/transaction.dart';
@@ -104,6 +105,27 @@ class MockApiService implements ApiService {
     final i = _index(orderId);
     _orders[i] = _orders[i].copyWith(
         failureReason: reason, status: OrderStatus.failed, completedAt: DateTime.now());
+    return _orders[i];
+  }
+
+  @override
+  Future<Order> logContactAttempts(String orderId, List<ContactAttempt> attempts,
+      {required String outcome, required bool trackingUnavailable}) async {
+    await _delay(300);
+    final i = _index(orderId);
+    DateTime? last;
+    var longest = 0;
+    for (final a in attempts) {
+      if (last == null || a.startedAt.isAfter(last)) last = a.startedAt;
+      if (a.durationSec > longest) longest = a.durationSec;
+    }
+    _orders[i] = _orders[i].copyWith(
+        contact: ContactSummary(
+            attempts: attempts.length,
+            lastCallAt: last,
+            longestDurationSec: longest,
+            outcome: outcome,
+            trackingUnavailable: trackingUnavailable));
     return _orders[i];
   }
 

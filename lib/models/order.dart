@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import 'contact.dart';
 import 'json_utils.dart';
 
 /// The money the driver collects at the door, kept as lossless decimal strings
@@ -242,6 +243,9 @@ class Order {
   final Place? pickupPlace;
   final Store? pickupStore;
 
+  /// Call-log contact proof summary (server-derived, optional).
+  final ContactSummary? contact;
+
   const Order({
     required this.id,
     required this.recipientName,
@@ -271,6 +275,7 @@ class Order {
     this.dropoffPlace,
     this.pickupPlace,
     this.pickupStore,
+    this.contact,
   });
 
   int get itemCount => items.fold(0, (sum, i) => sum + i.quantity);
@@ -289,6 +294,7 @@ class Order {
     bool? pendingSync,
     GeoPoint? location,
     Place? dropoffPlace,
+    ContactSummary? contact,
     bool clearCompletedAt = false,
   }) {
     return Order(
@@ -320,6 +326,7 @@ class Order {
       dropoffPlace: dropoffPlace ?? this.dropoffPlace,
       pickupPlace: pickupPlace,
       pickupStore: pickupStore,
+      contact: contact ?? this.contact,
     );
   }
 
@@ -358,6 +365,7 @@ class Order {
       dropoffPlace: Place.fromJson(drop['place']),
       pickupPlace: Place.fromJson(pick['place']),
       pickupStore: Store.fromJson(pick['store']),
+      contact: ContactSummary.fromJson(j['contact']),
     );
   }
 
@@ -393,6 +401,7 @@ class Order {
         'paymentMethod': paymentMethod,
         'proofUrl': proofOfDelivery,
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'contact': contact?.toJson(),
       };
 }
 

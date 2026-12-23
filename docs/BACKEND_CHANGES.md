@@ -87,6 +87,57 @@ Server status: Task 8.
 | 2.7 | Photo on a failed attempt: `/fail` also accepts multipart with an optional `photo` (JPEG, up to 10 MB). | A client can require a photo on failure. None does today; when one does, `/fail` without a photo returns 422 with the reason. | Task 6 |
 | 2.8 | Customer signature: `/proof` accepts an optional `signature` image file. | A client can require a signature. None does today; when one does, `/proof` without it returns 422. | Task 7 |
 | 2.9 | Login screen: label the field "Email or username", and add a "Forgot password?" link to `https://ezzydelivery.qa/password/reset/request/`. | 9 of 17 active drivers have no password set yet. The link sets one using a WhatsApp code. | Task 2 (login), reset page already live |
+| 2.10 | Contact log: new `POST /orders/{id}/contact` (details below). Evidence only; it never changes the order's status. | Proof that the driver tried to reach the customer, with call length, for disputes and SLA claims. | Requested |
+
+
+### 2.10 Contact log: `POST /orders/{id}/contact`
+
+**Why.** When a customer says "the driver never called" or an order fails as
+`customer_unreachable`, ops and clients need proof. The Android app reads the phone's
+outgoing call log after the driver taps Call and reports each attempt with its length.
+A call longer than 0 seconds shows the customer was reached. This is **informational
+dispute/SLA evidence only**: the server must **not** set or advance `task_status` from it.
+
+Body (JSON, same order-action style as `/status` and `/fail`):
+
+| Field | Type | Rule |
+|---|---|---|
+| `attempts` | `[{"startedAt": "2026-12-23T10:15:00+03:00", "durationSec": 42}]` | Append-only. `startedAt` carries `Z` or an offset (section 3). `durationSec` is 0 or more. |
+| `outcome` | string | A hint from the app. The server's recomputed value below is the one that counts. |
+| `trackingUnavailable` | bool | `true` when the app could not read the call log (permission denied, or not Android). |
+
+Rules:
+
+- **Idempotent by order + `startedAt`.** A retried or re-sent request must not insert an
+  attempt already recorded for that order (the app sends once, best-effort; dedupe still
+  matters for duplicate delivery or a later resend). Dedupe on
+  `startedAt` within the order; ignore duplicates without an error.
+- Attempts are stored append-only. After every request the server **recomputes the order's
+  contact summary over all accumulated attempts**, not just the ones in this request:
+  - `attempts`: count of stored attempts.
+  - `lastCallAt`: latest `startedAt`.
+  - `longestDurationSec`: maximum `durationSec`.
+  - `outcome`: `contacted` if any stored attempt has `durationSec` > 0; else `non_reachable`
+    if there is at least one attempt; else `none`.
+  - `trackingUnavailable`: surfaced when tracking was off.
+- Because of that rule, a later report with only 0-second calls can never overwrite an
+  earlier `contacted`. The per-request `outcome` and `trackingUnavailable` are hints; the
+  recomputed summary is authoritative.
+- Same 403 / 409 / 422 refusals as the other order actions (rows 2.1 and 2.2).
+
+Response: the updated order JSON, including a new `contact` block:
+
+```json
+"contact": {
+  "attempts": 2,
+  "lastCallAt": "2026-12-23T10:15:00+03:00",
+  "longestDurationSec": 42,
+  "outcome": "contacted",
+  "trackingUnavailable": false
+}
+```
+
+Server status: Requested.
 
 ---
 

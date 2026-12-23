@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/order.dart';
+import '../models/contact.dart';
 import '../models/driver_profile.dart';
 import '../models/driver_vehicle.dart';
 import '../models/transaction.dart';
@@ -117,6 +118,15 @@ class RestApiService implements ApiService {
     }
     return _order(await _sendRaw(build, timeout: AppConfig.uploadTimeout));
   }
+
+  @override
+  Future<Order> logContactAttempts(String orderId, List<ContactAttempt> attempts,
+          {required String outcome, required bool trackingUnavailable}) async =>
+      _order(await _send('POST', 'orders/${Uri.encodeComponent(orderId)}/contact', body: {
+        'attempts': attempts.map((a) => a.toJson()).toList(),
+        'outcome': outcome,
+        'trackingUnavailable': trackingUnavailable,
+      }));
 
   @override
   Future<Order> postponeOrder(String orderId, DateTime when) async =>

@@ -1,5 +1,6 @@
 import 'dart:io';
 import '../models/order.dart';
+import '../models/contact.dart';
 import '../models/driver_profile.dart';
 import '../models/driver_vehicle.dart';
 import '../models/transaction.dart';
@@ -60,6 +61,13 @@ abstract class ApiService {
   /// [lng] a best-effort GPS fix.
   Future<Order> addFailureReason(String orderId, String reason,
       {String? reasonCode, String? photoPath, double? lat, double? lng});
+
+  /// Logs the driver's call attempts to the customer. Append-only: the server
+  /// keeps every attempt it receives and sets the task status from [outcome]
+  /// (`contacted` / `non_reachable`). [trackingUnavailable] says the phone could
+  /// not read its call log. Returns the updated order.
+  Future<Order> logContactAttempts(String orderId, List<ContactAttempt> attempts,
+      {required String outcome, required bool trackingUnavailable});
 
   /// [when] is a real local date and time (gap 8).
   Future<Order> postponeOrder(String orderId, DateTime when);

@@ -1,13 +1,18 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/contact/call_log_source.dart';
+import '../services/contact/contact_tracker.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../models/contact.dart';
 import '../models/order.dart';
 import '../state/orders_provider.dart';
 import '../state/duty_provider.dart';
 import '../theme.dart';
 import 'fleet/fleet_widgets.dart';
 import 'dialogs.dart';
+import 'fmt.dart';
 
 // ── Launchers (shared by the task card and the detail sheet) ────────────────
 
@@ -33,6 +38,58 @@ Future<void> wazeTo(GeoPoint at) async {
 
 Future<void> callPhone(String phone) async {
   await launchUrl(Uri(scheme: 'tel', path: phone));
+}
+
+/// Rationale shown once before the first READ_CALL_LOG request.
+const callLogConsentText =
+    "Ezzy uses Android's Phone permission, which includes access to your call log, to record the duration and result of calls you make to customers from an order. This is kept as delivery evidence for the office.";
+
+/// One-time call-recording rationale. Resolves when the driver continues.
+Future<void> showCallLogConsentDialog(BuildContext context) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Call tracking'),
+      content: const Text(callLogConsentText),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Continue')),
+      ],
+    ),
+  );
+}
+
+const _consentShownKey = 'contact.consent_shown';
+
+/// Call button handler: records the tap for contact proof (Android only, with
+/// call-log permission) and ALWAYS launches the dialer.
+Future<void> handleCallTap(
+  BuildContext context,
+  Order order, {
+  bool? isAndroid,
+}) async {
+  final phone = order.recipientPhone;
+  if (phone == null || phone.isEmpty) return;
+  if (isAndroid ?? Platform.isAndroid) {
+    try {
+      final tracker = context.read<ContactTracker>();
+      var granted = await AndroidCallLogSource.hasAccess();
+      if (!granted) {
+        final prefs = await SharedPreferences.getInstance();
+        // If the widget unmounted, skip the dialog this time (flag stays
+        // unset so it is shown on a later tap) but still launch the dialer.
+        if (!(prefs.getBool(_consentShownKey) ?? false) && context.mounted) {
+          await showCallLogConsentDialog(context);
+          await prefs.setBool(_consentShownKey, true);
+          granted = await AndroidCallLogSource().ensureAccess();
+        }
+      }
+      await tracker.recordTap(orderId: order.id, phone: phone, accessGranted: granted);
+    } catch (_) {
+      // Tracking must never block calling.
+    }
+  }
+  await callPhone(phone);
 }
 
 /// Opens a WhatsApp chat. wa.me needs the full international number with no
@@ -183,6 +240,46 @@ class CircleAction extends StatelessWidget {
       ),
     );
     return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+  }
+}
+
+/// Compact, informational call-attempt summary for an order (attempts, last
+/// call time, longest call). Renders nothing when [summary] is null.
+class ContactSummaryLine extends StatelessWidget {
+  const ContactSummaryLine(this.summary, {super.key});
+  final ContactSummary? summary;
+
+  static String _mss(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = summary;
+    if (c == null) return const SizedBox.shrink();
+    final ez = context.ez;
+    final style = TextStyle(fontSize: 12, color: ez.textMuted);
+    final children = <Widget>[];
+    if (c.attempts > 0) {
+      final parts = <String>[
+        if (c.lastCallAt != null) 'last ${dateTimeShort(c.lastCallAt)}',
+        if (c.longestDurationSec > 0) 'longest ${_mss(c.longestDurationSec)}',
+      ];
+      children.add(Text(c.attempts == 1 ? '1 call attempt' : '${c.attempts} call attempts',
+          style: style.copyWith(fontWeight: FontWeight.w700, color: ez.textStrong)));
+      if (parts.isNotEmpty) children.add(Text(' \u00b7 ${parts.join(' \u00b7 ')}', style: style));
+    }
+    if (c.trackingUnavailable) {
+      children.add(Text(c.attempts > 0 ? ' \u00b7 call tracking was off' : 'call tracking was off',
+          style: style.copyWith(fontStyle: FontStyle.italic)));
+    }
+    if (children.isEmpty) children.add(Text('No calls recorded', style: style));
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const MiniLabel('Contact'),
+        const SizedBox(height: 2),
+        Wrap(children: children),
+      ]),
+    );
   }
 }
 
