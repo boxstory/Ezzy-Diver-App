@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/app_notification.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
+import '../models/contact.dart';
 import '../models/driver_profile.dart';
 import '../models/driver_stats.dart';
 import '../models/driver_vehicle.dart';
@@ -145,6 +146,12 @@ class HybridApiService implements ApiService {
           {String? reasonCode, String? photoPath, double? lat, double? lng}) async =>
       _orders.addFailureReason(await _number(orderId), reason,
           reasonCode: reasonCode, photoPath: photoPath, lat: lat, lng: lng);
+
+  @override
+  Future<Order> logContactAttempts(String orderId, List<ContactAttempt> attempts,
+          {required String outcome, required bool trackingUnavailable}) async =>
+      _orders.logContactAttempts(await _number(orderId), attempts,
+          outcome: outcome, trackingUnavailable: trackingUnavailable);
 
   @override
   Future<Order> postponeOrder(String orderId, DateTime when) async =>
