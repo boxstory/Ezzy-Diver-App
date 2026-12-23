@@ -27,6 +27,10 @@ void main() {
   });
 
   testWidgets('tapping a batch opens its detail with orders and Accept', (tester) async {
+    // The page scrolls; show all of it so the button is built.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(wrap(MockApiService()));
     await settle(tester);
 
@@ -39,6 +43,10 @@ void main() {
   });
 
   testWidgets('accepting an assigned batch advances its status', (tester) async {
+    // The page scrolls; show all of it so the button is built.
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(wrap(MockApiService()));
     await settle(tester);
     await tester.tap(find.text('HB-2026-001'));

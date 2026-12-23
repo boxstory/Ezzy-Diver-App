@@ -13,6 +13,28 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
   permission group (READ_CALL_LOG, WRITE_CALL_LOG, READ_PHONE_STATE, READ_PHONE_NUMBERS), not
   just call-log read. Reporting is best-effort (sent once, not queued or retried); the backend request is in
   `docs/BACKEND_CHANGES.md` (2.10).
+- sending: when the phone's secure store does not answer, unsent deliveries already in it are no longer overwritten; it
+  is tried again, and the driver is told to keep the app open if a change could not be stored.
+- session: a lost refresh response (timeout / dropped connection) is now retried with the SAME refresh token
+  — the backend honours it for 60s — instead of signing the driver out on a momentary blip; a refresh the
+  server actually answers with an error is still final.
+- session: the server's own 401 message now reaches the sign-in screen verbatim, so a switched-off account
+  sees "Your account can no longer use the app. Contact operations." (was always the generic "session has
+  expired"); a disabled account no longer triggers a pointless refresh before signing out.
+- security: customer data hardened against leaking off a driver's phone — (1) the order cache and offline queue (names,
+  addresses, phones, delivery codes) are now stored encrypted at rest via the OS keystore instead of plain
+  SharedPreferences, migrating and scrubbing any old plaintext on first run; (2) Android backup disabled
+  (`allowBackup=false` + data-extraction rules) so that data can't be pulled via adb/cloud backup or device transfer;
+  (3) FLAG_SECURE blocks screenshots, screen recording and the recent-apps thumbnail; (4) auto sign-out after 30 min of
+  foreground inactivity (paused while backgrounded so a navigating driver isn't logged out; queued work is kept, not wiped).
+- duty gate: status updates (Start pickup, Delivered, Failed, Postpone, Accept/Take job, Hand-in) and the customer
+  Call / WhatsApp buttons on the task card and detail sheet are now blocked while off duty — tapping shows a "Go on duty to
+  …" prompt with a one-tap button. Address edits and COD settlement are unaffected.
+- duty switch: moved from the Tasks app bar to the Profile page (one place to go on/off duty).
+- duty banner: off duty, every tab except Profile shows an "off duty — deliveries are locked" banner with a "Go on duty"
+  button that jumps to Profile.
+- notices: the "new task" alert and the "update failed" message now use the branded navy banner instead of a plain grey snackbar. The incoming-task alert stays at the bottom for 8s (banner gained optional bottom placement + duration); the update-failed notice uses the default top banner.
+- sending: a broken secure connection (a Wi-Fi login page, for example) keeps an unsent delivery instead of dropping it.
 
 ## 2026-12-22
 - ui: review fixes — finish QAR sweep (earnings breakdown tiles), mirror the wallet gold glow
@@ -22,6 +44,70 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
   on the navy splash/login via `AnnotatedRegion`.
 - ui: branded splash (EzzySplash) replaces the cold-start spinner; login gets a navy backdrop,
   token-based error color (dark-mode safe) and a submit haptic.
+- release builds use https://ezzydelivery.qa/api/v1/ by default (was a placeholder address).
+- robustness pass (no behaviour change, fewer crashes): the on-duty switch can no longer crash if the phone is mid
+  permission-prompt — a GPS error just leaves the switch off; tapping Call / WhatsApp / Maps / Waze / the profile phone
+  number never crashes when no app can open it; correcting a drop-off location (and AI-parse confirm) can't crash if the
+  order was just removed by a refresh or logout.
+- robustness: the app no longer crashes on launch when the saved sign-in is corrupt or the secure store is locked — it
+  starts signed-out; startup never hangs on the splash if restoring the session fails.
+- robustness: one broken saved change no longer kills all offline syncing, and a change that can never be sent is
+  dropped (and reported) instead of retried for ever and blocking that order's later changes.
+- robustness: one bad order record from the server no longer blanks the whole orders list; hand-in, open jobs,
+  settlements, transactions, hub batches and the daily report tolerate an empty or unexpected server reply.
+- robustness: profile-photo and document camera/gallery failures now show a message instead of doing nothing; Logout
+  always completes even if a teardown step fails.
+- money: a blank server amount shows "0" instead of a bare " QAR".
+- order card: Delivered and Failed on an order that is on the road. Failed asks to call the customer first.
+- delivery photo: recovered when Android closed the app while the camera was open.
+- home: a bar for a document that expired or will within 30 days.
+- sending: photos wait in a safe folder until sent; a refused change goes back to the server's version; one order the
+  server cannot save no longer holds up the others; "saved" is only said for changes that really are queued.
+- delivery: a refused delivery reopens filled in; asks when the amount differs from what is due, and before closing a
+  started one; a refund must be marked paid. Failed: details only needed for "Other". Postpone starts at tomorrow.
+- start: warns when off duty, with a button to go on duty. Messages show above an open order sheet.
+- scan: every matching order is listed instead of only the first. Tasks: a bar shows when there is no connection.
+- settlement: shows the selected cash and asks before submitting; no double hand-in after a lost answer; the COD page
+  lists only cash still held. Hub steps ask first.
+- report: opens at once, Today/Yesterday, Copy. Documents: camera, date picker, real error text.
+- sign-in: a new driver on the phone no longer sees the last driver's name, money or orders; Logout asks first.
+- network: a page that loads over a dropped connection is tried once more before showing "Could not load".
+- home: the real name is loaded on start, not only after opening Profile.
+- home: the title and the "This Week" figures fit on a small phone.
+- task details: a delivered or failed order no longer says "Collect" in the items row.
+- failed delivery: the Reason box no longer overflows on a phone; Details is marked as required; both this and
+  Postpone show the order number.
+- maps: an order without a real pin (0,0) opens Maps by its address, and Waze is hidden; it went to the sea off Africa.
+- hub pickups: show the shop to collect from and the hub to bring it to (only the hub was shown, as "Pickup");
+  no "0.00 QAR" on orders with nothing to collect.
+- home: greet the driver by his real first name, like the PWA.
+- earnings: cash handed to the office shows as going out (-) and is no longer green like an earning;
+  the list is called Transactions.
+- tasks: finished orders show their COD, not "Collect".
+- home: after all cash is submitted the bar says to ask the office to confirm it.
+- tasks: Hand in on parcels to bring back (button or label scan); they wait as "Handed in" until staff scan them.
+- backend(driver_api): `POST driver/returns/<task>/hand-in` moves the parcel to the existing `in_manifest` state;
+  the driver stays responsible for it until staff receive it.
+- cod: Settle COD lists only the cash to hand in for each order; it showed the card part as well.
+- backend(driver_api): `driver/cash` also sends that cash per order as `handin`.
+- home: the PWA's bars for the cash limit (Submit cash) and parcels to bring back (See parcels).
+- backend(driver_api): `driver/cash` also sends those bars as `notices`, from the same rules as the PWA.
+- location: a parked on-duty driver sends a fresh position about every 4 minutes, so the office map no longer
+  calls him stale while he waits.
+- push: "New order assigned" alert with sound when the office assigns an order, also with the app closed;
+  a message with a View button when it is open. No customer details in the alert.
+- backend(driver_api): send that alert from `push.py` / `signals.py`; not for jobs a driver takes himself.
+- deps: geolocator 13 -> 14.0.2 with the fixed Android part. The old Android plugin could freeze the app when GPS stopped
+  (flutter-geolocator #1795); seen here when going off duty.
+- location: on Android an on-duty driver keeps sharing while in Google Maps or Waze, behind a permanent
+  notification; off duty, logout or closing the app stops it.
+- tasks: match the PWA. Cards show order number, seller, pickup-to-drop-off route, zone and area names,
+  pin accuracy, paid/collect, items, earnings and notes; tabs are New, Assigned (with Accept), Active and
+  History; area/zone/status/sort filters and search. The daily report moved to the app bar.
+- scan: labels carry the order number, which the scanner now matches (it compared the task number only);
+  New and Assigned get the PWA's scan buttons, and a scanned open job can be taken from its card.
+- tasks: Accept / Start / Delivered / Failed stay pinned at the bottom of the details sheet.
+- backend(driver_api): orders carry a read-only `card` block with those facts (`contract.py`).
 - ui: gold wallet glow + top hairline (sparing brand accent); drop the emoji from the greeting.
 - ui: tabular `MoneyText` for amounts (wallet hero) + currency label unified to QAR app-wide.
 - theme: bundled Inter font + semantic `TextTheme` scale (tabular figures on number styles);

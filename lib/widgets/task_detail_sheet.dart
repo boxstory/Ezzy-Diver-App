@@ -7,6 +7,7 @@ import 'ai_parse_flow.dart';
 import 'edit_loc_form.dart';
 import 'fleet/fleet_widgets.dart';
 import 'fmt.dart';
+import 'task_card.dart';
 import 'task_widgets.dart';
 import 'zone_grid.dart';
 
@@ -54,15 +55,36 @@ class TaskDetailSheet extends StatelessWidget {
     }
     final order = live.first;
     final ez = context.ez;
-    final pickup = '${order.pickupAddress}, ${order.pickupCity}';
-    final dropoff = '${order.address}, ${order.city}';
+    final info = order.info;
+    final pickup = order.pickupText;
+    final dropoff = order.dropoffText;
     final n = order.itemCount;
     final hasPhone = order.recipientPhone != null && order.recipientPhone!.isNotEmpty;
 
-    return ListView(
+    final details = ListView(
       controller: scrollController,
       padding: const EdgeInsets.fromLTRB(EzzyColors.cardPadding, 0, EzzyColors.cardPadding, 24),
       children: [
+        // ── Order number, date, status and money, as the PWA sheet opens ─────
+        Row(children: [
+          TaskStatusLabel(order),
+          const Spacer(),
+          Text(taskDate(order), style: TextStyle(fontSize: 12.5, color: ez.textMuted)),
+        ]),
+        const SizedBox(height: 6),
+        const MiniLabel('Task #'),
+        SelectableText(order.displayNumber,
+            style: TextStyle(
+                fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w700, color: ez.textStrong)),
+        if ((info?.seller ?? '').isNotEmpty) ...[
+          const SizedBox(height: 6),
+          const MiniLabel('Seller'),
+          Text(info!.seller, style: TextStyle(fontWeight: FontWeight.w700, color: ez.textStrong)),
+        ],
+        if (info != null) ...[const SizedBox(height: 10), PaymentStrip(order)],
+        if (legNotice(order) != null) ...[const SizedBox(height: 10), legNotice(order)!],
+        const Divider(height: 24),
+
         // ── Pickup (store) ──────────────────────────────────────────────────
         PartyRow(
           tone: FleetTone.info,
@@ -99,14 +121,14 @@ class TaskDetailSheet extends StatelessWidget {
               icon: Icons.call,
               tone: FleetTone.info,
               tooltip: 'Call customer',
-              onTap: () => handleCallTap(context, order),
+              onTap: () { if (requireOnDuty(context, what: 'call customers')) handleCallTap(context, order); },
             ),
             const SizedBox(width: 8),
             CircleAction(
               icon: Icons.chat,
               tone: FleetTone.success,
               tooltip: 'WhatsApp',
-              onTap: () => whatsappPhone(order.recipientPhone!),
+              onTap: () { if (requireOnDuty(context, what: 'message customers')) whatsappPhone(order.recipientPhone!); },
             ),
           ],
         ]),
@@ -129,8 +151,17 @@ class TaskDetailSheet extends StatelessWidget {
             const SizedBox(height: 6),
           ],
           ZoneGrid(order.dropoffPlace!),
-          // Backend 409s non-customer stops (return/collect legs): hide there.
-          if (order.dropoffPlace!.isCustomer)
+          if ([info?.zoneName, order.dropoffPlace!.area, info?.addressText].any((s) => (s ?? '').isNotEmpty)) ...[
+            const SizedBox(height: 6),
+            Text(
+                {
+                  for (final s in [info?.zoneName, order.dropoffPlace!.area, info?.addressText])
+                    if ((s ?? '').isNotEmpty) s!,
+                }.join(' \u00b7 '),
+                style: TextStyle(fontSize: 13, color: ez.textMuted)),
+          ],
+          // Backend 409s finished orders and non-customer stops (return/collect legs): hide there.
+          if (order.dropoffPlace!.isCustomer && !order.status.isCompleted)
             Align(
               alignment: Alignment.centerLeft,
               child: Wrap(spacing: 4, children: [
@@ -169,9 +200,23 @@ class TaskDetailSheet extends StatelessWidget {
           const SizedBox(width: 6),
           Text('$n item${n == 1 ? '' : 's'}', style: TextStyle(fontSize: 13, color: ez.textMuted)),
           const Spacer(),
-          if (order.collect != null)
+          // Finished orders already show the COD at the top: nothing is left to collect.
+          if (order.collect != null && !order.status.isCompleted)
             FleetBadge('Collect ${qar(order.collect!.amount)}', tone: FleetTone.warning),
         ]),
+        for (final i in order.items)
+          Padding(
+            padding: const EdgeInsets.only(left: 22, top: 4),
+            child: Text('${i.quantity} x ${i.name}', style: TextStyle(fontSize: 13, color: ez.textStrong)),
+          ),
+        if (info?.orderNote != null) ...[
+          const SizedBox(height: 10),
+          CalloutBlock(
+            color: EzzyColors.warning,
+            title: 'Order note',
+            child: Text(info!.orderNote!, style: TextStyle(fontSize: 13, color: ez.textStrong)),
+          ),
+        ],
         if (order.refund != null) ...[
           const SizedBox(height: 8),
           Row(children: [
@@ -183,6 +228,8 @@ class TaskDetailSheet extends StatelessWidget {
         ],
         if (order.note != null && order.note!.isNotEmpty) ...[
           const SizedBox(height: 10),
+          const MiniLabel('From office'),
+          const SizedBox(height: 4),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(10),
@@ -232,52 +279,65 @@ class TaskDetailSheet extends StatelessWidget {
             child: SizedBox(height: 180, width: double.infinity, child: ProofImage(order)),
           ),
         ],
-
-        // ── Lifecycle actions ───────────────────────────────────────────────
-        // Postponed orders can be resumed, too (the web version left them stuck).
-        if (order.status == OrderStatus.pending ||
-            order.status == OrderStatus.inProgress ||
-            order.status == OrderStatus.postponed) ...[
-          const SizedBox(height: 14),
-          Row(children: [
-            if (order.status != OrderStatus.inProgress)
-              Expanded(
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.play_circle),
-                  label: const Text('Start Delivery'),
-                  onPressed: () => taskStart(context, order),
-                ),
-              ),
-            if (order.status == OrderStatus.inProgress) ...[
-              Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.green.shade600, foregroundColor: Colors.white),
-                  icon: const Icon(Icons.check_circle),
-                  label: const Text('Delivered'),
-                  onPressed: () => taskDeliver(context, order),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600, foregroundColor: Colors.white),
-                  icon: const Icon(Icons.cancel),
-                  label: const Text('Failed'),
-                  onPressed: () => taskFail(context, order),
-                ),
-              ),
-            ],
-            if (order.status != OrderStatus.postponed) ...[
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip: 'Postpone Delivery',
-                icon: const Icon(Icons.calendar_month),
-                onPressed: () => taskPostpone(context, order),
-              ),
-            ],
-          ]),
-        ],
       ],
     );
+    return Column(children: [
+      Expanded(child: details),
+      // Pinned: the driver must never have to scroll to finish a job.
+      if (order.status.isActive)
+        DecoratedBox(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: ez.surfaceBorder))),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(EzzyColors.cardPadding, 10, EzzyColors.cardPadding, 12),
+              child: _actions(context, order),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _actions(BuildContext context, Order order) {
+    // An assigned job is accepted first, as in the PWA.
+    if (order.needsAccept) return SizedBox(width: double.infinity, child: AcceptButton(order));
+    // Postponed orders can be resumed, too (the web version left them stuck).
+    return Row(children: [
+      if (order.status != OrderStatus.inProgress)
+        Expanded(
+          child: FilledButton.icon(
+            icon: const Icon(Icons.play_circle),
+            label: const Text('Start Delivery'),
+            onPressed: () => taskStart(context, order),
+          ),
+        ),
+      if (order.status == OrderStatus.inProgress) ...[
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.green.shade600, foregroundColor: Colors.white),
+            icon: const Icon(Icons.check_circle),
+            label: const Text('Delivered'),
+            onPressed: () => taskDeliver(context, order),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade600, foregroundColor: Colors.white),
+            icon: const Icon(Icons.cancel),
+            label: const Text('Failed'),
+            onPressed: () => taskFail(context, order),
+          ),
+        ),
+      ],
+      if (order.status != OrderStatus.postponed) ...[
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          tooltip: 'Postpone Delivery',
+          icon: const Icon(Icons.calendar_month),
+          onPressed: () => taskPostpone(context, order),
+        ),
+      ],
+    ]);
   }
 }

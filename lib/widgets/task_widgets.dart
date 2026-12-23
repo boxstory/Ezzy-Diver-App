@@ -13,32 +13,44 @@ import '../theme.dart';
 import 'fleet/fleet_widgets.dart';
 import 'dialogs.dart';
 import 'fmt.dart';
+import 'top_notice.dart';
 
 // ── Launchers (shared by the task card and the detail sheet) ────────────────
 
+/// Opens [uri], never throwing: launchUrl raises a PlatformException when no app
+/// can handle the scheme (e.g. tel: on a device with no dialer, or wa.me with
+/// neither WhatsApp nor a browser). These are invoked straight from taps, so a
+/// throw here would be an unhandled error; swallow it and return whether it
+/// opened, so callers can tell the driver if nothing happened.
+Future<bool> _safeLaunch(Uri uri, {LaunchMode? mode}) async {
+  try {
+    return mode != null ? await launchUrl(uri, mode: mode) : await launchUrl(uri);
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Uses exact coordinates when the backend sends them, otherwise the address.
-Future<void> openTaskMap(String address, GeoPoint? at) async {
+Future<bool> openTaskMap(String address, GeoPoint? at) {
   final q = at != null ? '${at.lat},${at.lng}' : Uri.encodeComponent(address);
   final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$q');
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  return _safeLaunch(uri, mode: LaunchMode.externalApplication);
 }
 
 /// Turn-by-turn directions in Google Maps (gap B5).
-Future<void> navigateTask(String address, GeoPoint? at) async {
+Future<bool> navigateTask(String address, GeoPoint? at) {
   final dest = at != null ? '${at.lat},${at.lng}' : Uri.encodeComponent(address);
   final uri = Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$dest&travelmode=driving');
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  return _safeLaunch(uri, mode: LaunchMode.externalApplication);
 }
 
 /// Turn-by-turn directions in Waze to exact coordinates.
-Future<void> wazeTo(GeoPoint at) async {
+Future<bool> wazeTo(GeoPoint at) {
   final uri = Uri.parse('https://waze.com/ul?ll=${at.lat},${at.lng}&navigate=yes');
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  return _safeLaunch(uri, mode: LaunchMode.externalApplication);
 }
 
-Future<void> callPhone(String phone) async {
-  await launchUrl(Uri(scheme: 'tel', path: phone));
-}
+Future<bool> callPhone(String phone) => _safeLaunch(Uri(scheme: 'tel', path: phone));
 
 /// Rationale shown once before the first READ_CALL_LOG request.
 const callLogConsentText =
@@ -94,10 +106,10 @@ Future<void> handleCallTap(
 
 /// Opens a WhatsApp chat. wa.me needs the full international number with no
 /// '+'; Qatar local numbers are 8 digits, so prepend the 974 country code.
-Future<void> whatsappPhone(String phone) async {
+Future<bool> whatsappPhone(String phone) {
   final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
   final intl = digits.length <= 8 ? '974$digits' : digits;
-  await launchUrl(Uri.parse('https://wa.me/$intl'), mode: LaunchMode.externalApplication);
+  return _safeLaunch(Uri.parse('https://wa.me/$intl'), mode: LaunchMode.externalApplication);
 }
 
 /// Runs [action], showing a snackbar if it throws.
@@ -106,26 +118,42 @@ Future<void> runGuarded(BuildContext context, Future<void> Function() action) as
     await action();
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Update failed. Please try again.')));
+      showTopNotice(context, 'Update failed. Please try again.');
     }
   }
 }
 
 // ── Lifecycle handlers ──────────────────────────────────────────────────────
 
+/// Status updates are only allowed on duty, so the office can see where the
+/// driver is while deliveries move. Returns true when the action may proceed;
+/// off duty it shows a prompt with a one-tap "Go on duty" and returns false, so
+/// the caller stops. Null provider (tests/mocks) can't be enforced, so it allows.
+bool requireOnDuty(BuildContext context, {String what = 'update deliveries'}) {
+  final duty = context.read<DutyProvider?>();
+  if (duty == null || duty.onDuty) return true;
+  showTopNotice(context, 'Go on duty to $what.',
+      action: 'Go on duty', onAction: () => duty.setOnDuty(true));
+  return false;
+}
+
 Future<void> taskStart(BuildContext context, Order order) async {
+  if (!requireOnDuty(context)) return;
   final p = context.read<OrdersProvider>();
   await runGuarded(context, () => p.start(order.id));
 }
 
-Future<void> taskDeliver(BuildContext context, Order order) async {
+/// [again] and [why]: the last try the server refused, so the driver corrects one
+/// thing (a wrong code, say) and does not take the photo and type it all again.
+Future<void> taskDeliver(BuildContext context, Order order, {ProofResult? again, String? why}) async {
+  if (!requireOnDuty(context)) return;
   final p = context.read<OrdersProvider>();
   final duty = context.read<DutyProvider>();
-  final r = await showProofDialog(context, order);
+  final r = await showProofDialog(context, order, again: again, why: why);
   if (r == null || !context.mounted) return;
   final fix = await duty.locationFix();
   if (!context.mounted) return;
-  runGuarded(context, () => p.deliver(order.id, File(r.photoPath),
+  await runGuarded(context, () => p.deliver(order.id, File(r.photoPath),
       receivedBy: r.receivedBy,
       otp: r.otp,
       codCollected: r.codCollected,
@@ -139,9 +167,15 @@ Future<void> taskDeliver(BuildContext context, Order order) async {
       signaturePath: r.signaturePath,
       lat: r.lat ?? fix?.lat,
       lng: r.lng ?? fix?.lng));
+  final refused = p.refusal(order.id);
+  if (refused == null || !context.mounted) return;
+  // Still his order, still on the road: let him correct it.
+  final now = p.orders.where((o) => o.id == order.id).firstOrNull;
+  if (now?.status == OrderStatus.inProgress) await taskDeliver(context, now!, again: r, why: refused);
 }
 
 Future<void> taskFail(BuildContext context, Order order) async {
+  if (!requireOnDuty(context)) return;
   final p = context.read<OrdersProvider>();
   final duty = context.read<DutyProvider>();
   final r = await showFailureDialog(context, order);
@@ -156,6 +190,7 @@ Future<void> taskFail(BuildContext context, Order order) async {
 }
 
 Future<void> taskPostpone(BuildContext context, Order order) async {
+  if (!requireOnDuty(context)) return;
   final p = context.read<OrdersProvider>();
   final r = await showPostponeDialog(context, order);
   if (r != null && context.mounted) runGuarded(context, () => p.postpone(order.id, r));
@@ -339,7 +374,10 @@ class _ProofImageState extends State<ProofImage> {
     final src = widget.order.proofOfDelivery!;
     final key = ValueKey('${widget.order.id}:${widget.order.updatedAt}');
     if (!src.startsWith('http')) {
-      return Image.file(File(src), key: key, fit: BoxFit.cover);
+      return Image.file(File(src),
+          key: key,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.image_not_supported_outlined)));
     }
     return Image.network(
       src,

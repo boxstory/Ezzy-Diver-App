@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
 import 'services/api_service.dart';
 import 'services/mock_api_service.dart';
-import 'services/ezzy_api_service.dart';
+import 'services/hybrid_api_service.dart';
 import 'services/session_store.dart';
 import 'services/offline_queue.dart';
 import 'services/error_reporter.dart';
@@ -30,10 +30,14 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   final themeProvider = ThemeProvider(prefs)..load();
-  final session = SessionStore();
+  final session = SessionStore.orders();
   final ApiService api = AppConfig.useMock
       ? MockApiService()
-      : EzzyApiService(baseUrl: AppConfig.apiBaseUrl, session: session);
+      : HybridApiService(
+          baseUrl: AppConfig.apiBaseUrl,
+          ordersSession: session,
+          walletSession: SessionStore(),
+        );
   final auth = AuthProvider(api, session);
   api.onUnauthorized = auth.handleExpiredSession;
   ErrorReporter.install(api);

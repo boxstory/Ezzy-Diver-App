@@ -39,7 +39,7 @@ class _SpyOrders extends OrdersProvider {
   }
 }
 
-Order _ord(bool isCustomer) => Order(
+Order _ord(bool isCustomer, {OrderStatus status = OrderStatus.inProgress}) => Order(
       id: 'ORD-1',
       recipientName: 'Alya',
       address: 'West Bay',
@@ -50,7 +50,7 @@ Order _ord(bool isCustomer) => Order(
       pickupCity: 'Doha',
       pickupZipCode: '1',
       pickupWindow: const TimeWindow(),
-      status: OrderStatus.inProgress,
+      status: status,
       items: const [],
       dropoffPlace: Place(zone: '10', isCustomer: isCustomer),
     );
@@ -197,4 +197,13 @@ void main() {
     await _openSheet(tester, _ord(false));
     expect(find.text('Edit Loc'), findsNothing);
   });
+
+  for (final status in [OrderStatus.delivered, OrderStatus.failed]) {
+    testWidgets('Edit Loc and AI Parse are absent on a ${status.wire} order', (tester) async {
+      await _openSheet(tester, _ord(true, status: status));
+      expect(find.byType(TaskDetailSheet), findsOneWidget);
+      expect(find.text('Edit Loc'), findsNothing);
+      expect(find.text('AI Parse'), findsNothing);
+    });
+  }
 }

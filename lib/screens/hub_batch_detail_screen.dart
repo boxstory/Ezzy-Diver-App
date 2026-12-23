@@ -49,7 +49,23 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
     _after(ok, 'Batch accepted');
   }
 
-  Future<void> _advance(String status) async {
+  Future<void> _advance(HubBatch b, String status) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Mark as ${_statusLabel(status)}?'),
+        content: Text(switch (status) {
+          'collected' => 'Count the parcels first: this batch has ${b.orderCount}.',
+          'at_hub' => 'Only after all ${b.orderCount} parcels are handed to the hub staff.',
+          _ => 'You cannot go back a step.',
+        }),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
     final newStatus = await context.read<HubBatchesProvider>().advance(widget.id, status);
     if (!mounted) return;
     // Trust the server's returned status for the confirmation, not the request.
@@ -109,9 +125,17 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (b.hubWarehouseName != null)
+                    if (b.pickupLocationTitle != null) ...[
+                      const Text('Collect from', style: TextStyle(color: EzzyColors.grey500, fontSize: 12)),
+                      Text(b.pickupLocationTitle!,
+                          style: TextStyle(fontWeight: FontWeight.w600, color: context.ez.textStrong)),
+                      const SizedBox(height: 10),
+                    ],
+                    if (b.hubWarehouseName != null) ...[
+                      const Text('Bring to', style: TextStyle(color: EzzyColors.grey500, fontSize: 12)),
                       Text(b.hubWarehouseName!,
-                          style: const TextStyle(fontWeight: FontWeight.w600, color: EzzyColors.grey900)),
+                          style: TextStyle(fontWeight: FontWeight.w600, color: context.ez.textStrong)),
+                    ],
                     if (b.hubWarehouseAddress != null) ...[
                       const SizedBox(height: 4),
                       Text(b.hubWarehouseAddress!,
@@ -161,7 +185,7 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                             subtitle: [o.orderNumber, o.customerAddress ?? '']
                                 .where((e) => e.isNotEmpty)
                                 .join(' · '),
-                            trailing: (o.codAmount != null && o.codAmount != '0')
+                            trailing: ((double.tryParse(o.codAmount ?? '') ?? 0) > 0)
                                 ? Text('${amount2(o.codAmount!)} QAR',
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700, color: EzzyColors.warning))
@@ -178,7 +202,7 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                 )
               else if (next != null)
                 FilledButton.icon(
-                  onPressed: busy ? null : () => _advance(next),
+                  onPressed: busy ? null : () => _advance(b, next),
                   icon: const Icon(Icons.arrow_forward),
                   label: Text('Mark as ${_statusLabel(next)}'),
                 ),

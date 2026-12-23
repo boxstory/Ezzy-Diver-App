@@ -35,8 +35,16 @@ class DutyProvider extends ChangeNotifier {
   /// unavailable; never throws.
   Future<GeoPoint?> locationFix() => _location.currentFix();
 
-  /// Pause GPS while the app is in the background, resume when it returns.
-  Future<void> pause() => _location.stop();
+  /// Signed out (even by an expired session): nobody is tracked without a session.
+  /// The switch position is kept, so signing back in resumes duty.
+  Future<void> release() => _location.stop();
+
+  /// The app left the screen. Android keeps sharing behind its notification (the
+  /// driver is usually in Google Maps); elsewhere GPS pauses until [resume].
+  Future<void> pause() async {
+    if (!LocationService.sharesInBackground) await _location.stop();
+  }
+
   Future<void> resume() async {
     if (onDuty) state = await _location.start();
     notifyListeners();

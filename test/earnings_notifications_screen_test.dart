@@ -29,6 +29,19 @@ class _DebitApi extends MockApiService {
 }
 
 void main() {
+  test('cash handed in goes out, collections come in, neither is an earning', () {
+    Transaction tx(String type, String amount) =>
+        Transaction(code: 'T', type: type, typeDisplay: type, amount: amount);
+    expect(tx('cod_deposit', '16744.00').signedAmount, '-16744.00');
+    expect(tx('door_refund', '-50.00').signedAmount, '+50.00');
+    expect(tx('cod_collection', '897.00').signedAmount, '+897.00');
+    expect(tx('earning', '15.00').signedAmount, '+15.00');
+    expect(tx('deduction', '-15.00').signedAmount, '-15.00');
+    expect(tx('cod_collection', '0.00').signedAmount, '0.00');
+    expect(tx('cod_deposit', '5').isCustomerCash, isTrue);
+    expect(tx('earning', '5').isCustomerCash, isFalse);
+  });
+
   testWidgets('EarningsScreen renders wallet, period tabs and lists', (tester) async {
     await tester.pumpWidget(ChangeNotifierProvider(
       create: (_) => EarningsProvider(MockApiService()),

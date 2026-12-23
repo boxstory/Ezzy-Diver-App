@@ -11,13 +11,14 @@ import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
 import '../models/parsed_address.dart';
+import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 
 /// In-memory backend for demos and tests. Used when API_BASE_URL is not set.
 class MockApiService implements ApiService {
   @override
-  void Function()? onUnauthorized;
+  void Function(String? message)? onUnauthorized;
 
   final List<Order> _orders = _seed();
 
@@ -40,6 +41,24 @@ class MockApiService implements ApiService {
 
   @override
   Future<void> reportError(String message, String? stack) async {}
+
+  @override
+  bool get canEditProfile => true;
+
+  @override
+  Future<List<OpenJob>> getOpenJobs() async => const [];
+
+  @override
+  Future<void> takeJob(int taskId) async {}
+
+  @override
+  Future<List<ParcelReturn>> getParcelsToReturn() async => const [];
+
+  @override
+  Future<void> handInParcel(String id) async {}
+
+  @override
+  Future<CashSummary?> getCashSummary() async => null;
 
   @override
   Future<AuthSession> login(String email, String password) async {
@@ -602,7 +621,7 @@ String localSummary(List<Order> c) {
     ..writeln('Successful: $ok')
     ..writeln('Failed: ${failed.length}');
   for (final o in failed) {
-    b.writeln('  - ${o.id}: ${o.failureReason ?? "no reason given"}');
+    b.writeln('  - ${o.displayNumber}: ${o.failureReason ?? "no reason given"}');
   }
   b.writeln('\nGreat work today!');
   return b.toString();

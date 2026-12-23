@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/motion.dart';
 import 'package:provider/provider.dart';
+import '../config.dart';
 import '../state/profile_provider.dart';
 import '../state/theme_provider.dart';
 import '../theme.dart';
@@ -136,7 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: 'App',
             icon: Icons.info_outline,
             child: Column(children: [
-              _row('Version', '1.0.0'),
+              _row('Version', AppConfig.version),
               _row('Driver ID', '#${p.profile?.id ?? '-'}'),
               const SizedBox(height: 12),
               SizedBox(

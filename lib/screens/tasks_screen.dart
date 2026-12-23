@@ -1,39 +1,43 @@
 import 'package:flutter/material.dart';
 import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
+import '../models/driver_work.dart';
 import '../models/order.dart';
+import '../models/task_filter.dart';
 import '../state/orders_provider.dart';
-import '../state/duty_provider.dart';
-import '../services/location_service.dart';
+import '../widgets/open_job_card.dart';
+import '../widgets/parcel_return_card.dart';
 import '../widgets/task_card.dart';
+import '../widgets/task_filter_bar.dart';
 import '../widgets/ezzy_logo.dart';
 import '../widgets/notification_bell.dart';
 import '../theme.dart';
 import 'report_screen.dart';
+import 'scan_screen.dart';
 
-/// The Tasks tab: assigned / completed order lists plus the daily report.
-/// This is the former single-screen dashboard body, now a tab inside the shell
-/// (the on-duty switch and sync indicator live here; nav + lifecycle moved to
-/// [HomeShell]).
+/// The Tasks tab, split like the driver PWA: New, Assigned, Active, History.
+/// The daily report opens from the app bar. (Nav and lifecycle live in
+/// [HomeShell]; the sync indicator lives here, and the on-duty switch is on Profile.)
 class TasksScreen extends StatelessWidget {
   const TasksScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final ordersP = context.watch<OrdersProvider>();
-    final duty = context.watch<DutyProvider>();
+    String count(String name, int n) => n == 0 ? name : '$name ($n)';
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
+      initialIndex: 2, // Active
       child: Scaffold(
         appBar: AppBar(
           title: const Row(children: [
             Icon(Icons.local_shipping, color: EzzyColors.gold),
             SizedBox(width: 8),
-            Text('My Tasks', style: TextStyle(fontWeight: FontWeight.bold)),
+            Flexible(
+                child: Text('My Tasks', overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold))),
           ]),
           actions: [
-            _DutySwitch(duty: duty),
             if (ordersP.pendingCount > 0)
               Padding(
                 padding: const EdgeInsets.only(right: 4),
@@ -44,11 +48,27 @@ class TasksScreen extends StatelessWidget {
                   onPressed: ordersP.fetch,
                 ),
               ),
+            IconButton(
+              tooltip: 'Daily report',
+              icon: const Icon(Icons.summarize_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('Daily report')),
+                  body: ReportScreen(orders: ordersP.completed),
+                ),
+              )),
+            ),
             const NotificationBell(),
             const SizedBox(width: 4),
           ],
-          bottom: const TabBar(
-            tabs: [Tab(text: 'Assigned'), Tab(text: 'Completed'), Tab(text: 'Report')],
+          bottom: TabBar(
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            tabs: [
+              Tab(text: count('New', ordersP.openJobs.length)),
+              Tab(text: count('Assigned', ordersP.toAccept.length)),
+              Tab(text: count('Active', ordersP.inHand.length + ordersP.toReturn.length)),
+              const Tab(text: 'History'),
+            ],
           ),
         ),
         body: _bodyOrStatus(context, ordersP),
@@ -68,68 +88,153 @@ class TasksScreen extends StatelessWidget {
         ]),
       );
     }
+    if (!ordersP.offline) return _tabs(ordersP);
+    final n = ordersP.pendingCount;
+    return Column(children: [
+      Material(
+        color: EzzyColors.warningLight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+          child: Row(children: [
+            const Icon(Icons.cloud_off, size: 18, color: EzzyColors.warning),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                  n == 0
+                      ? 'No connection. This list may be old.'
+                      : 'No connection. $n change${n == 1 ? '' : 's'} saved, sent when you are back online.',
+                  style: const TextStyle(color: EzzyColors.grey900, fontSize: 13)),
+            ),
+            TextButton(onPressed: ordersP.fetch, child: const Text('Retry')),
+          ]),
+        ),
+      ),
+      Expanded(child: _tabs(ordersP)),
+    ]);
+  }
+
+  Widget _tabs(OrdersProvider ordersP) {
+    final jobs = {for (final j in ordersP.openJobs) j.order.id: j};
     return TabBarView(children: [
-      _OrderList(orders: ordersP.assigned, onRefresh: ordersP.fetch),
-      _OrderList(orders: ordersP.completed, onRefresh: ordersP.fetch),
-      RefreshIndicator(onRefresh: ordersP.fetch, child: ReportScreen(orders: ordersP.completed)),
+      _TaskList(
+        orders: [for (final j in ordersP.openJobs) j.order],
+        scanLabel: 'Scan package to take',
+        empty: 'No new jobs right now.',
+        onRefresh: ordersP.fetch,
+        cardFor: (o) => OpenJobCard(jobs[o.id]!, key: ValueKey(jobs[o.id]!.taskId)),
+      ),
+      _TaskList(
+        orders: ordersP.toAccept,
+        scanLabel: ordersP.toAccept.isEmpty ? null : 'Scan package to accept',
+        empty: 'Nothing waiting for you to accept.',
+        onRefresh: ordersP.fetch,
+      ),
+      _TaskList(
+        orders: ordersP.inHand,
+        returns: ordersP.toReturn,
+        statuses: TaskFilter.activeStatuses,
+        empty: 'No active tasks.',
+        onRefresh: ordersP.fetch,
+      ),
+      _TaskList(
+        orders: ordersP.completed,
+        statuses: TaskFilter.historyStatuses,
+        empty: 'No finished tasks in the last 30 days.',
+        onRefresh: ordersP.fetch,
+      ),
     ]);
   }
 }
 
-class _OrderList extends StatelessWidget {
-  const _OrderList({required this.orders, required this.onRefresh});
+/// One tab: the filter bar above its cards. Each tab keeps its own filter.
+class _TaskList extends StatefulWidget {
+  const _TaskList({
+    required this.orders,
+    required this.empty,
+    required this.onRefresh,
+    this.returns = const [],
+    this.statuses = const {},
+    this.cardFor,
+    this.scanLabel,
+  });
   final List<Order> orders;
+  final String empty;
+
+  /// Parcels to bring back, listed first and never filtered: the driver must
+  /// not lose sight of them.
+  final List<ParcelReturn> returns;
+  final Map<String, String> statuses;
   final Future<void> Function() onRefresh;
+  final Widget Function(Order)? cardFor;
+
+  /// Text of the scan button above the cards; null for no button.
+  final String? scanLabel;
+
+  @override
+  State<_TaskList> createState() => _TaskListState();
+}
+
+class _TaskListState extends State<_TaskList> with AutomaticKeepAliveClientMixin {
+  TaskFilter _filter = const TaskFilter();
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   Widget build(BuildContext context) {
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      child: orders.isEmpty
-          ? ListView(children: const [
-              SizedBox(height: 120),
-              Center(child: Text('No orders to display for this filter.',
-                  style: TextStyle(color: EzzyColors.grey500))),
-            ])
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: orders.length + 1,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (_, i) => i == orders.length ? const _Footer() : TaskCard(order: orders[i]),
+    super.build(context);
+    final ez = context.ez;
+    final shown = _filter.apply(widget.orders);
+    final rows = <Widget Function()>[
+      if (widget.scanLabel != null)
+        () => OutlinedButton.icon(
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(widget.scanLabel!),
+              onPressed: () => scanAndShow(context),
             ),
-    );
-  }
-}
-
-class _DutySwitch extends StatelessWidget {
-  const _DutySwitch({required this.duty});
-  final DutyProvider duty;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: duty.onDuty ? 'On duty: sharing location' : 'Off duty',
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(duty.onDuty ? Icons.gps_fixed : Icons.gps_off, size: 18,
-            color: duty.onDuty ? EzzyColors.success : EzzyColors.grey400),
-        Switch(
-          value: duty.onDuty,
-          onChanged: (v) async {
-            await duty.setOnDuty(v);
-            if (!context.mounted || !v || duty.onDuty) return;
-            final msg = duty.state == LocationState.servicesDisabled
-                ? 'Turn on location (GPS) to go on duty.'
-                : 'Location permission is needed to go on duty.';
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(msg),
-              action: SnackBarAction(label: 'Settings', onPressed: LocationService.openSettings),
-            ));
-          },
+      if (widget.returns.isNotEmpty)
+        () => Text('To Return (${widget.returns.length})\nBring these back. The office scans them in.',
+            style: TextStyle(fontWeight: FontWeight.w700, color: ez.textStrong)),
+      if (widget.returns.any((r) => !r.handedIn))
+        () => OutlinedButton.icon(
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Scan parcel to hand in'),
+              onPressed: () => scanToHandIn(context),
+            ),
+      for (final r in widget.returns) () => ParcelReturnCard(r),
+      for (final o in shown)
+        () => widget.cardFor?.call(o) ?? TaskCard(key: ValueKey(o.id), order: o),
+      if (shown.isEmpty)
+        () => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 60),
+              child: Text(_filter.isActive ? 'No tasks match this filter.' : widget.empty,
+                  textAlign: TextAlign.center, style: const TextStyle(color: EzzyColors.grey500)),
+            ),
+      () => const _Footer(),
+    ];
+    return Column(children: [
+      TaskFilterBar(
+        filter: _filter,
+        zones: TaskFilter.zonesIn(widget.orders),
+        statuses: widget.statuses,
+        onChanged: (f) => setState(() => _filter = f),
+      ),
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: widget.onRefresh,
+          child: ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(12),
+            itemCount: rows.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (_, i) => rows[i](),
+          ),
         ),
-      ]),
-    );
+      ),
+    ]);
   }
 }
+
 
 class _Footer extends StatelessWidget {
   const _Footer();
