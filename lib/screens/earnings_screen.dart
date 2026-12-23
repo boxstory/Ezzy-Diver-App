@@ -135,7 +135,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
         Expanded(
             child: FleetStatTile(
                 icon: Icons.local_shipping, tone: FleetTone.info,
-                value: '${s.totalDeliveries}', label: 'Deliveries')),
+                value: '${s.finishedDeliveries}', label: 'Deliveries')),
         const SizedBox(width: 12),
         Expanded(
             child: FleetStatTile(
@@ -151,26 +151,34 @@ class _EarningsScreenState extends State<EarningsScreen> {
   }
 
   Widget _transactions(List<Transaction> txns) => FleetCard(
-        title: 'Recent Earnings',
+        title: 'Transactions',
         icon: Icons.receipt_long,
         child: txns.isEmpty
             ? const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No earnings yet.', style: TextStyle(color: EzzyColors.grey500)))
+                child: Text('No transactions yet.', style: TextStyle(color: EzzyColors.grey500)))
             : Column(children: [
                 for (final t in txns)
                   FleetListItem(
                     icon: t.type == 'bonus' ? Icons.card_giftcard : Icons.payments,
-                    tone: t.amount.startsWith('-') ? FleetTone.danger : FleetTone.success,
+                    tone: t.isCustomerCash
+                        ? FleetTone.neutral
+                        : t.isOut
+                            ? FleetTone.danger
+                            : FleetTone.success,
                     title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                     subtitle: t.taskNumber != null ? '#${t.taskNumber}' : t.description,
                     onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => TransactionDetailScreen(code: t.code))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('${t.amount.startsWith('-') ? '' : '+'}${t.amount} QAR',
+                      Text('${t.signedAmount} QAR',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: t.amount.startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
+                              color: t.isCustomerCash
+                                  ? context.ez.textStrong
+                                  : t.isOut
+                                      ? EzzyColors.danger
+                                      : EzzyColors.success)),
                       const Icon(Icons.chevron_right, color: EzzyColors.grey400),
                     ]),
                   ),

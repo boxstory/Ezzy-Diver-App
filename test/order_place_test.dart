@@ -50,6 +50,11 @@ Map<String, dynamic> _withPlace() {
 }
 
 void main() {
+  test('a pin at 0,0 counts as no pin', () {
+    expect(GeoPoint.fromJson({'lat': 0.0, 'lng': 0.0}), isNull);
+    expect(GeoPoint.fromJson({'lat': 25.26, 'lng': 51.5})!.lat, 25.26);
+  });
+
   test('parses place and store, tolerating numeric zone/building', () {
     final o = Order.fromJson(_withPlace());
     expect(o.dropoffPlace!.zone, '74');

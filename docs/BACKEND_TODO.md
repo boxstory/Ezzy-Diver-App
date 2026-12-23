@@ -8,7 +8,53 @@ Derived from [API.md](API.md), [GAPS.md](GAPS.md) and `lib/config.dart`.
 - **Driver app base URL:** `https://ezzydelivery.qa/api/v1/`
 - **No customer app.** Only web surface is the admin dashboard (Django now → native Flutter later).
 
-Paste the block below into the backend's coding agent.
+## Implementation status — audited 2026-12-23
+
+Audited the live `driver_api` app in the Django repo (`ezzydelivery/driver_api/`)
+against this spec. **All BLOCKING (B-1…B-8) and FAST-FOLLOW (F-1…F-6) items are
+implemented in code with real view bodies (not stubs), and the 10 enforcement
+rules are covered by `driver_api/tests_enforcement.py`.** No backend *coding* is
+blocking launch. What remains is deploy/ops, plus two optional spec-literalism
+decisions.
+
+### Outstanding — deploy / ops (the real remaining work)
+- [ ] **Confirm nginx + Let's Encrypt SSL are live** on https://ezzydelivery.qa.
+      `deploy/nginx-ezzydelivery.conf` has `listen 443 ssl` + letsencrypt, but the
+      live state can't be verified from the repo. [B-7, rule 9]
+- [ ] **Add the APK download block** — `location = /downloads/ezzy-driver.apk` is
+      absent from `deploy/nginx-ezzydelivery.conf`. [B-7]
+- [ ] **Provision the FCM service account** (`FCM_SERVICE_ACCOUNT_FILE` +
+      `FCM_PROJECT_ID` env). Push code is complete but dormant (`push_enabled()`
+      returns false) until these are set. [F-1]
+- [ ] **Create the rate-limit cache table in production:**
+      `python manage.py createcachetable ezzy_ratelimit_cache`. Without it the
+      login/refresh/location/error rate-limits silently no-op (DatabaseCache,
+      `settings.py:468-499`). ⚠️ a security control that fails quietly. [rule 7]
+- [ ] (Minor) `client_max_body_size` is `4G` globally — fine for ≤10 MB proofs,
+      but looser than the spec's `12M`. [B-7]
+
+### Outstanding — optional code (literal-spec deviations; all currently compliant via allowed alternatives)
+- [ ] **Password hashing** is Django PBKDF2, not argon2/bcrypt as rule 7 names.
+      Add `PASSWORD_HASHERS` + `argon2-cffi`, or sign off on PBKDF2. Existing
+      hashes migrate on next login. [B-1, rule 7]
+- [ ] **Proof storage** is a signed/protected `/media` path (`proofs.py`,
+      `X-Accel-Redirect`), not S3/GCS. Rule 10 explicitly permits this — only act
+      if deliverable 5's literal "object storage" is a hard requirement.
+- [ ] (Optional) EXIF-strip on proof uploads (rule 10, conditional on privacy).
+- [ ] (Optional) Daily report is deterministic text, not AI-generated
+      (F-3 allows "if you use AI").
+
+### Implemented beyond this spec (awareness — extra surface to maintain/secure)
+Not in the frozen-app contract this spec enumerates, but present and tested:
+`/orders/{id}/location` (drop-off pin correction), `/orders/{id}/parse` (AI address
+parse), `/driver/jobs`, `/driver/returns` + `/hand-in`, `/driver/cash`, and a full
+COD/payment settlement at delivery (signature, refund, ledger posting). Order JSON
+is richer than the model below (`collect`, `refund`, `note`, `card`, structured
+`place`/`store` blocks).
+
+---
+
+The original handoff spec follows. Paste the block below into the backend's coding agent.
 
 ---
 

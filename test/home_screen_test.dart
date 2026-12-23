@@ -1,13 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:ezzy_delivery/models/driver_work.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/state/home_provider.dart';
 import 'package:ezzy_delivery/state/notifications_provider.dart';
 import 'package:ezzy_delivery/widgets/skeleton.dart';
 import 'package:ezzy_delivery/screens/home_screen.dart';
 
+class _OwingApi extends MockApiService {
+  @override
+  Future<CashSummary?> getCashSummary() async => CashSummary.fromJson({
+        'notices': [
+          {'kind': 'cash', 'urgent': true, 'title': 'Cash limit reached', 'body': 'You have 17641 QR in hand.'},
+          {'kind': 'parcels', 'urgent': false, 'title': '1 parcel to bring back to the store.', 'body': ''},
+        ],
+      });
+}
+
 void main() {
+  test('a server without notices shows none', () {
+    expect(CashSummary.fromJson(const {}).notices, isEmpty);
+  });
+
+  testWidgets('Home shows the cash and parcel bars on a small phone', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _OwingApi();
+    var opened = 0;
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HomeProvider(api)),
+          ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ],
+        child: MaterialApp(home: HomeScreen(onSeeParcels: () => opened++)),
+      ),
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Cash limit reached'), findsOneWidget);
+    expect(find.text('Submit cash'), findsOneWidget);
+    expect(find.text('1 parcel to bring back to the store.'), findsOneWidget);
+    await tester.tap(find.text('See parcels'));
+    expect(opened, 1);
+  });
+
   testWidgets('HomeScreen renders wallet, today stats and recent activity', (tester) async {
     final api = MockApiService();
     await tester.pumpWidget(

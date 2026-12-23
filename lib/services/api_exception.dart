@@ -47,11 +47,11 @@ class ApiException implements Exception {
     final m = message.trim();
     switch (kind) {
       case ApiErrorKind.network:
-        return 'No internet connection. Your change is saved and will sync later.';
+        return 'No internet connection. Please try again.';
       case ApiErrorKind.timeout:
-        return 'The server is slow. Your change is saved and will sync later.';
+        return 'The server is slow. Please try again.';
       case ApiErrorKind.server:
-        return 'Server problem. Your change is saved and will sync later.';
+        return 'Server problem. Please try again in a moment.';
       case ApiErrorKind.unauthorized:
         return 'Your session has expired. Please sign in again.';
       case ApiErrorKind.forbidden:
@@ -67,6 +67,15 @@ class ApiException implements Exception {
         return message;
     }
   }
+
+  /// For a change the offline queue kept: it is not lost, and must not be done twice.
+  /// Never use it for anything that is not queued (loading a page, handing in cash).
+  String get queuedMessage => switch (kind) {
+        ApiErrorKind.network => 'No internet connection. Your change is saved and will be sent later.',
+        ApiErrorKind.timeout => 'The server is slow. Your change is saved and will be sent later.',
+        ApiErrorKind.server => 'Server problem. Your change is saved and will be sent later.',
+        _ => userMessage,
+      };
 
   @override
   String toString() => 'ApiException($kind, $statusCode): $message';

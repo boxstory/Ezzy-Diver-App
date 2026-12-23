@@ -40,12 +40,15 @@ void main() {
     ));
     expect(find.text('Alya'), findsOneWidget);
     expect(find.textContaining('Collect'), findsOneWidget);
-    expect(find.text('Delivered'), findsNothing);
+    // On the road: the job can be finished from the card itself.
+    expect(find.text('Delivered'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
     expect(find.byType(TaskDetailSheet), findsNothing);
 
-    await tester.tap(find.byType(TaskCard));
+    await tester.tap(find.text('Alya'));
     await tester.pumpAndSettle();
     expect(find.byType(TaskDetailSheet), findsOneWidget);
-    expect(find.text('Delivered'), findsOneWidget);
+    expect(
+        find.descendant(of: find.byType(TaskDetailSheet), matching: find.text('Delivered')), findsOneWidget);
   });
 }

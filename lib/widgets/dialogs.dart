@@ -2,7 +2,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/order.dart';
+import '../services/proof_camera.dart';
+import '../theme.dart';
 import 'fmt.dart';
+import 'task_widgets.dart' show callPhone;
+import 'top_notice.dart';
 
 class ProofResult {
   final String photoPath;
@@ -93,9 +97,11 @@ class ProofDraft {
 
 /// Photo (required), plus money collected at the door, who received it and the
 /// customer's delivery code. Returns null if cancelled.
-Future<ProofResult?> showProofDialog(BuildContext context, Order order) {
-  return showDialog<ProofResult>(
-      context: context, builder: (_) => ProofDialogBody(order: order));
+Future<ProofResult?> showProofDialog(BuildContext context, Order order, {ProofResult? again, String? why}) {
+  return Navigator.of(context).push<ProofResult>(MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => ProofDialogBody(order: order, again: again, why: why),
+  ));
 }
 
 /// The proof-of-delivery dialog body. Public (with test seams) so the money
@@ -106,6 +112,8 @@ class ProofDialogBody extends StatefulWidget {
     required this.order,
     this.initialPhotoPath,
     this.initialAmount,
+    this.again,
+    this.why,
   });
   final Order order;
 
@@ -114,6 +122,10 @@ class ProofDialogBody extends StatefulWidget {
 
   /// Test seam: pre-fill the amount field.
   final String? initialAmount;
+
+  /// What the driver entered last time, when the server refused it, and [why].
+  final ProofResult? again;
+  final String? why;
 
   @override
   State<ProofDialogBody> createState() => _ProofDialogBodyState();
@@ -138,16 +150,31 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
   bool _refundPaid = false;
 
   Collect? get _collect => widget.order.collect;
-  bool get _hasCollect => _collect != null;
+  bool get _hasCollect => _collect != null && _dirhams(_collect!.amount) > 0;
 
   @override
   void initState() {
     super.initState();
-    _photoPath = widget.initialPhotoPath;
+    final last = widget.again;
+    _photoPath = last?.photoPath ?? widget.initialPhotoPath;
     // Seed with the full collectable (cod + fee), the figure the driver is told
     // to collect; editable down for a part payment (spec FLUTTER_CHANGES §1b).
-    _amount = TextEditingController(text: widget.initialAmount ?? _collect?.amount ?? '');
-    _refund = TextEditingController(text: widget.order.refund?.amount ?? '');
+    _amount = TextEditingController(
+        text: last?.collectedAmount ?? widget.initialAmount ?? _collect?.amount ?? '');
+    _refund = TextEditingController(text: last?.refundAmount ?? widget.order.refund?.amount ?? '');
+    if (last == null) return;
+    _signaturePath = last.signaturePath;
+    _receivedBy.text = last.receivedBy ?? '';
+    _otp.text = last.otp ?? '';
+    _reference.text = last.paymentReference ?? '';
+    _method = last.paymentMethod ?? '';
+    _splitEnabled = last.paymentSplit != null;
+    _splitCash.text = last.paymentSplit?['cash'] ?? '';
+    _splitPos.text = last.paymentSplit?['pos'] ?? '';
+    _splitFawran.text = last.paymentSplit?['fawran'] ?? '';
+    _feeCollected = last.feeUnpaidReason == null;
+    _feeUnpaidReason = last.feeUnpaidReason;
+    _refundPaid = last.refundPaid;
   }
 
   @override
@@ -192,9 +219,63 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
   bool get _showReference => _amountPositive && (_method == 'pos' || _method == 'fawran');
   bool get _hasFee => _hasCollect && _collect!.fee != '0.00';
 
+  static int _dirhams(String s) => ((double.tryParse(s.trim()) ?? 0) * 100).round();
+
+  /// What the customer owes at the door: without the fee when he did not pay it.
+  int get _due => _dirhams(_collect!.amount) - (_hasFee && !_feeCollected ? _dirhams(_collect!.fee) : 0);
+
+  /// Collected minus owed, in dirhams; 0 when it is right or not a number yet.
+  int get _difference => _hasCollect && _draft.amountValid ? _dirhams(_amount.text) - _due : 0;
+  String get _differenceText => _difference == 0
+      ? ''
+      : '${qar((_difference.abs() / 100).toStringAsFixed(2))} ${_difference < 0 ? 'less' : 'more'} than '
+          '${qar((_due / 100).toStringAsFixed(2))}';
+
+  bool get _refundOwed => widget.order.refund != null && _dirhams(widget.order.refund!.amount) > 0;
+
+  /// The server refuses a delivery whose refund was not paid.
+  bool get _canSave => _draft.canSave && (!_refundOwed || _refundPaid);
+
+  /// Something would be lost by closing.
+  bool get _started =>
+      (_photoPath != null && _photoPath != widget.initialPhotoPath) ||
+      _signaturePath != null ||
+      _receivedBy.text.trim().isNotEmpty ||
+      _otp.text.trim().isNotEmpty;
+
+  Future<bool> _ask(String title, String text, {required String no, required String yes}) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(text),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(no)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _close() async {
+    final leave = !_started ||
+        await _ask('Leave without saving?', 'This delivery is not confirmed yet. The photo and what you typed are lost.',
+            no: 'Stay', yes: 'Leave');
+    if (leave && mounted) Navigator.pop(context);
+  }
+
+  Future<void> _confirm() async {
+    if (_difference != 0 &&
+        !await _ask('Is the amount right?', 'You entered ${qar(_amount.text.trim())}. That is $_differenceText.',
+            no: 'Change it', yes: 'Yes, it is right')) {
+      return;
+    }
+    if (mounted) Navigator.pop(context, _result());
+  }
+
   Future<void> _pick(ImageSource src) async {
-    final f = await ImagePicker().pickImage(source: src, imageQuality: 70, maxWidth: 1600);
-    if (f != null) setState(() => _photoPath = f.path);
+    final path = await ProofCamera.take(src, widget.order.id);
+    if (path != null && mounted) setState(() => _photoPath = path);
   }
 
   Future<void> _pickSignature() async {
@@ -219,178 +300,445 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
         signaturePath: _signaturePath,
       );
 
+  /// The first unmet requirement, shown above the disabled Confirm button so
+  /// the driver always knows why they can't save yet. Null once [canSave].
+  String? get _missingReason {
+    if (_canSave) return null;
+    if (!_draft.hasPhoto) return 'Add a delivery photo to continue.';
+    if (_hasCollect) {
+      if (!_draft.amountValid) return 'Enter the amount collected.';
+      if (_amountIsZero) return 'Amount is zero — mark it as a failed delivery instead.';
+      if (_draft.methodNeeded && _method.isEmpty) return 'Choose how the customer paid.';
+      if (!_draft.splitBalances) return 'The split must add up to the amount collected.';
+      if (_draft.feeReasonNeeded && (_feeUnpaidReason == null || _feeUnpaidReason!.isEmpty)) {
+        return 'Say why the delivery fee was not collected.';
+      }
+    }
+    if (_refundOwed && !_refundPaid) return 'Pay the refund to the customer, then switch it on.';
+    return 'Complete the required fields.';
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: Text('Proof of Delivery for ${widget.order.id}'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Take a photo as proof of delivery.'),
-            const SizedBox(height: 12),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              FilledButton.tonalIcon(
-                  onPressed: () => _pick(ImageSource.camera),
-                  icon: const Icon(Icons.photo_camera),
-                  label: const Text('Camera')),
-              const SizedBox(width: 8),
-              TextButton.icon(
-                  onPressed: () => _pick(ImageSource.gallery),
-                  icon: const Icon(Icons.photo),
-                  label: const Text('Gallery')),
-            ]),
-            if (_photoPath != null) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.file(File(_photoPath!), height: 160, fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox(height: 160))),
-            ],
-            if (_hasCollect) ...[
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.amber.shade300),
+  Widget build(BuildContext context) {
+    final ez = context.ez;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _close();
+      },
+      child: Scaffold(
+      backgroundColor: ez.scaffold,
+      appBar: AppBar(
+        title: const Text('Confirm delivery'),
+        leading: IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Cancel',
+            onPressed: _close),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Column(children: [
+          if (widget.why != null) ...[
+            _card(
+              context,
+              bg: EzzyColors.dangerLight,
+              border: EzzyColors.danger,
+              child: Row(children: [
+                const Icon(Icons.error_outline, color: EzzyColors.danger),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Not saved: ${widget.why}\nCorrect it and confirm again.',
+                      style: const TextStyle(color: EzzyColors.grey900)),
                 ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Collect ${qar(_collect!.amount)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  if (_collect!.fee != '0.00')
-                    Text('  (incl. delivery fee ${qar(_collect!.fee)})',
-                        style: Theme.of(context).textTheme.bodySmall),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _amount,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                        labelText: 'Amount collected (QAR)', border: OutlineInputBorder()),
-                  ),
-                  if (_amountIsZero)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text('If the customer paid nothing, report a failed delivery.',
-                          style: TextStyle(color: Colors.red.shade700)),
-                    ),
-                  if (_amountPositive) ...[
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: _method.isEmpty ? null : _method,
-                      decoration: const InputDecoration(
-                          labelText: 'Payment method', border: OutlineInputBorder()),
-                      items: const [
-                        DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                        DropdownMenuItem(value: 'pos', child: Text('Card / POS')),
-                        DropdownMenuItem(value: 'fawran', child: Text('Fawran')),
-                      ],
-                      onChanged: (v) => setState(() => _method = v ?? ''),
-                    ),
-                    if (_showReference) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _reference,
-                        onChanged: (_) => setState(() {}),
-                        decoration: const InputDecoration(
-                            labelText: 'Payment reference', border: OutlineInputBorder()),
-                      ),
-                    ],
-                    _switchRow('Customer paid two ways', _splitEnabled,
-                        (v) => setState(() => _splitEnabled = v)),
-                    if (_splitEnabled) ...[
-                      _splitField('Cash', _splitCash),
-                      _splitField('Card / POS', _splitPos),
-                      _splitField('Fawran', _splitFawran),
-                      if (!_draft.splitBalances)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text('The split must add up to ${qar(_amount.text.trim())}.',
-                              style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
-                        ),
-                    ],
-                  ],
-                  if (_hasFee) ...[
-                    const Divider(height: 20),
-                    _switchRow('Customer paid the delivery fee', _feeCollected,
-                        (v) => setState(() => _feeCollected = v)),
-                    if (!_feeCollected)
-                      DropdownButtonFormField<String>(
-                        initialValue: _feeUnpaidReason,
-                        decoration: const InputDecoration(
-                            labelText: 'Why was the fee not collected?', border: OutlineInputBorder()),
-                        items: const [
-                          DropdownMenuItem(value: 'seller_pays', child: Text('Seller pays the fee')),
-                          DropdownMenuItem(value: 'customer_refused', child: Text('Customer refused the fee')),
-                        ],
-                        onChanged: (v) => setState(() => _feeUnpaidReason = v),
-                      ),
-                  ],
-                ]),
-              ),
-            ],
-            if (widget.order.refund != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.blue.shade200),
-                ),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Refund to customer: ${qar(widget.order.refund!.amount)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  _switchRow('Refund handed to customer', _refundPaid,
-                      (v) => setState(() => _refundPaid = v)),
-                  if (_refundPaid)
-                    TextField(
-                      controller: _refund,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                          labelText: 'Refund amount (QAR)', border: OutlineInputBorder()),
-                    ),
-                ]),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: Text(_signaturePath == null ? 'Signature (optional)' : 'Signature captured ✓',
-                    style: Theme.of(context).textTheme.bodySmall),
-              ),
-              TextButton.icon(
-                onPressed: _pickSignature,
-                icon: const Icon(Icons.draw),
-                label: const Text('Signature'),
-              ),
-            ]),
-            TextField(
-              controller: _receivedBy,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                  labelText: 'Received by (optional)', border: OutlineInputBorder()),
+              ]),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _otp,
-              keyboardType: TextInputType.number,
-              maxLength: 8,
-              decoration: const InputDecoration(
-                  labelText: 'Delivery code from customer (optional)', border: OutlineInputBorder()),
-            ),
-          ]),
+            const SizedBox(height: 16),
+          ],
+          _contextHeader(context),
+          const SizedBox(height: 16),
+          _photoCard(context),
+          if (_hasCollect) ...[const SizedBox(height: 16), _moneyCard(context)],
+          if (widget.order.refund != null) ...[const SizedBox(height: 16), _refundCard(context)],
+          const SizedBox(height: 16),
+          _recipientCard(context),
+        ]),
+      ),
+      bottomNavigationBar: _bottomBar(context),
+      ),
+    );
+  }
+
+  // ── Section building blocks ───────────────────────────────────────────────
+
+  Widget _card(BuildContext context, {required Widget child, Color? bg, Color? border}) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: bg ?? context.ez.surface,
+          borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+          border: Border.all(color: border ?? context.ez.surfaceBorder),
+          boxShadow: bg == null ? context.ez.shadow : null,
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Colors.green.shade600, foregroundColor: Colors.white),
-            onPressed: !_draft.canSave ? null : () => Navigator.pop(context, _result()),
-            child: const Text('Save'),
+        child: child,
+      );
+
+  Widget _sectionTitle(IconData icon, String text, {Color? color}) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(children: [
+          Icon(icon, size: 18, color: color ?? context.ez.textMuted),
+          const SizedBox(width: 8),
+          Text(text,
+              style: TextStyle(
+                  fontWeight: FontWeight.w700, color: color ?? context.ez.textStrong, fontSize: 15)),
+        ]),
+      );
+
+  Widget _contextHeader(BuildContext context) {
+    final o = widget.order;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+            colors: [EzzyColors.navy, EzzyColors.navyGradient],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+        boxShadow: context.ez.shadow,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const CircleAvatar(
+              radius: 20, backgroundColor: Colors.white24, child: Icon(Icons.person, color: Colors.white)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(o.recipientName.isEmpty ? 'Customer' : o.recipientName,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+              if (o.address.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(o.address,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                ),
+            ]),
+          ),
+        ]),
+        if (_hasCollect) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(color: EzzyColors.gold, borderRadius: BorderRadius.circular(999)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.payments, size: 16, color: EzzyColors.navy),
+              const SizedBox(width: 6),
+              Text('Collect ${qar(_collect!.amount)}',
+                  style: const TextStyle(color: EzzyColors.navy, fontWeight: FontWeight.w800)),
+            ]),
           ),
         ],
+      ]),
+    );
+  }
+
+  Widget _photoCard(BuildContext context) {
+    final ez = context.ez;
+    if (_photoPath == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+          onTap: () => _pick(ImageSource.camera),
+          child: Container(
+            height: 156,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: ez.surface,
+              borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+              border: Border.all(color: EzzyColors.danger.withValues(alpha: 0.45), width: 1.4),
+            ),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(Icons.add_a_photo_outlined, size: 34, color: ez.textMuted),
+              const SizedBox(height: 10),
+              Text('Add delivery photo',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: ez.textStrong)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration:
+                    BoxDecoration(color: EzzyColors.dangerLight, borderRadius: BorderRadius.circular(999)),
+                child: const Text('Required',
+                    style: TextStyle(color: EzzyColors.danger, fontSize: 11, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextButton.icon(
+            onPressed: () => _pick(ImageSource.gallery),
+            icon: const Icon(Icons.photo_library_outlined, size: 18),
+            label: const Text('Choose from gallery')),
+      ]);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+      child: Stack(children: [
+        Image.file(File(_photoPath!),
+            height: 200,
+            width: double.infinity,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => Container(height: 200, color: ez.highlightBg)),
+        Positioned(
+          top: 8,
+          left: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(color: EzzyColors.success, borderRadius: BorderRadius.circular(999)),
+            child: const Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.check, color: Colors.white, size: 14),
+              SizedBox(width: 4),
+              Text('Photo added',
+                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        ),
+        Positioned(
+          bottom: 8,
+          right: 8,
+          child: Row(children: [
+            _overlayBtn(Icons.photo_camera, 'Retake', () => _pick(ImageSource.camera)),
+            const SizedBox(width: 8),
+            _overlayBtn(Icons.photo_library, 'Gallery', () => _pick(ImageSource.gallery)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _overlayBtn(IconData icon, String label, VoidCallback onTap) => Material(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, color: Colors.white, size: 16),
+              const SizedBox(width: 4),
+              Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+            ]),
+          ),
+        ),
       );
+
+  Widget _moneyCard(BuildContext context) => _card(
+        context,
+        bg: EzzyColors.warningLight,
+        border: EzzyColors.warning.withValues(alpha: 0.5),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _sectionTitle(Icons.payments_outlined, 'Payment', color: EzzyColors.navy),
+          Text('Collect ${qar(_collect!.amount)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          if (_collect!.fee != '0.00')
+            Text('incl. delivery fee ${qar(_collect!.fee)}',
+                style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+                labelText: 'Amount collected (QAR)',
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder()),
+          ),
+          if (_amountIsZero)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('If the customer paid nothing, report a failed delivery.',
+                  style: TextStyle(color: Colors.red.shade700)),
+            ),
+          if (_difference != 0 && !_amountIsZero)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_differenceText,
+                  style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600)),
+            ),
+          if (_amountPositive) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              initialValue: _method.isEmpty ? null : _method,
+              decoration: const InputDecoration(
+                  labelText: 'Payment method',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                DropdownMenuItem(value: 'pos', child: Text('Card / POS')),
+                DropdownMenuItem(value: 'fawran', child: Text('Fawran')),
+              ],
+              onChanged: (v) => setState(() => _method = v ?? ''),
+            ),
+            if (_showReference) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _reference,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                    labelText: 'Payment reference',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder()),
+              ),
+            ],
+            _switchRow('Customer paid two ways', _splitEnabled,
+                (v) => setState(() => _splitEnabled = v)),
+            if (_splitEnabled) ...[
+              _splitField('Cash', _splitCash),
+              _splitField('Card / POS', _splitPos),
+              _splitField('Fawran', _splitFawran),
+              if (!_draft.splitBalances)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('The split must add up to ${qar(_amount.text.trim())}.',
+                      style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
+                ),
+            ],
+          ],
+          if (_hasFee) ...[
+            const Divider(height: 20),
+            _switchRow('Customer paid the delivery fee', _feeCollected,
+                (v) => setState(() => _feeCollected = v)),
+            if (!_feeCollected)
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _feeUnpaidReason,
+                decoration: const InputDecoration(
+                    labelText: 'Why was the fee not collected?',
+                    filled: true,
+                    fillColor: Colors.white,
+                    border: OutlineInputBorder()),
+                items: const [
+                  DropdownMenuItem(value: 'seller_pays', child: Text('Seller pays the fee')),
+                  DropdownMenuItem(value: 'customer_refused', child: Text('Customer refused the fee')),
+                ],
+                onChanged: (v) => setState(() => _feeUnpaidReason = v),
+              ),
+          ],
+        ]),
+      );
+
+  Widget _refundCard(BuildContext context) => _card(
+        context,
+        bg: EzzyColors.infoLight,
+        border: EzzyColors.info.withValues(alpha: 0.4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _sectionTitle(Icons.currency_exchange, 'Refund', color: EzzyColors.navy),
+          Text('Refund to customer: ${qar(widget.order.refund!.amount)}',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          _switchRow('Refund handed to customer', _refundPaid,
+              (v) => setState(() => _refundPaid = v)),
+          if (_refundPaid)
+            TextField(
+              controller: _refund,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                  labelText: 'Refund amount (QAR)',
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder()),
+            ),
+        ]),
+      );
+
+  Widget _recipientCard(BuildContext context) => _card(
+        context,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _sectionTitle(Icons.how_to_reg_outlined, 'Recipient & code'),
+          TextField(
+            controller: _receivedBy,
+            maxLength: 100,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+                labelText: 'Received by (optional)', counterText: '', border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _otp,
+            keyboardType: TextInputType.number,
+            maxLength: 8,
+            decoration: const InputDecoration(
+                labelText: 'Delivery code (optional)',
+                helperText: 'Code the customer received by SMS',
+                counterText: '',
+                border: OutlineInputBorder()),
+          ),
+          const Divider(height: 24),
+          Row(children: [
+            Icon(Icons.draw_outlined, size: 18, color: context.ez.textMuted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(_signaturePath == null ? 'Signature (optional)' : 'Signature captured ✓',
+                  style: TextStyle(
+                      color: _signaturePath == null ? context.ez.textMuted : EzzyColors.success,
+                      fontWeight: _signaturePath == null ? FontWeight.normal : FontWeight.w600)),
+            ),
+            TextButton.icon(
+              onPressed: _pickSignature,
+              icon: const Icon(Icons.draw, size: 18),
+              label: Text(_signaturePath == null ? 'Add' : 'Redo'),
+            ),
+          ]),
+        ]),
+      );
+
+  Widget _bottomBar(BuildContext context) {
+    final ez = context.ez;
+    final missing = _missingReason;
+    return Container(
+      decoration: BoxDecoration(
+        color: ez.surface,
+        border: Border(top: BorderSide(color: ez.surfaceBorder)),
+        boxShadow: ez.shadow,
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (missing != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(children: [
+                const Icon(Icons.info_outline, size: 16, color: EzzyColors.warning),
+                const SizedBox(width: 6),
+                Expanded(
+                    child: Text(missing, style: TextStyle(color: ez.textMuted, fontSize: 13))),
+              ]),
+            ),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: EzzyColors.success,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                disabledBackgroundColor: ez.surfaceBorder,
+                disabledForegroundColor: ez.textFaint,
+              ),
+              onPressed: _canSave ? _confirm : null,
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('Confirm delivery',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 
   /// A compact switch row. Avoids SwitchListTile, which asserts when placed
   /// inside a DecoratedBox (the amber/blue money panels).
@@ -429,8 +777,8 @@ enum FailReason {
   final String label;
 }
 
-/// The result of the failure dialog: a required free-text [reason], a required
-/// [reasonCode], and an optional evidence [photoPath].
+/// The result of the failure dialog: the [reason] in words (the chosen reason's own
+/// name when the driver typed nothing), its [reasonCode], and an optional [photoPath].
 class FailResult {
   final String reason;
   final String? reasonCode;
@@ -463,14 +811,25 @@ class _FailureDialogState extends State<_FailureDialog> {
     if (f != null) setState(() => _photoPath = f.path);
   }
 
-  bool get _canSave => _code != null && _c.text.trim().isNotEmpty;
+  /// One call often saves the trip for these.
+  bool get _callFirst => const {
+        FailReason.customerNotHome,
+        FailReason.customerUnreachable,
+        FailReason.addressNotFound,
+        FailReason.wrongAddress,
+      }.contains(_code);
+
+  /// The reasons say it all, except "Other".
+  bool get _needsDetails => _code == FailReason.other;
+  bool get _canSave => _code != null && (!_needsDetails || _c.text.trim().isNotEmpty);
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text('Reason for Failed Delivery of ${widget.order.id}'),
+        title: Text('Reason for Failed Delivery of ${widget.order.displayNumber}'),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             DropdownButtonFormField<FailReason>(
+              isExpanded: true, // the longest reason is wider than the dialog on a phone
               initialValue: _code,
               decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder()),
               items: [
@@ -479,14 +838,35 @@ class _FailureDialogState extends State<_FailureDialog> {
               ],
               onChanged: (v) => setState(() => _code = v),
             ),
+            if (_callFirst && (widget.order.recipientPhone ?? '').isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  const Expanded(
+                      child: Text('Did you call the customer?', style: TextStyle(fontWeight: FontWeight.w600))),
+                  OutlinedButton.icon(
+                    onPressed: () => callPhone(widget.order.recipientPhone!),
+                    icon: const Icon(Icons.call, size: 18),
+                    label: const Text('Call'),
+                  ),
+                ]),
+              ),
+            if (_code == FailReason.customerRequestedReschedule)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('To deliver it on another day, cancel this and use the calendar button. '
+                    'Failed sends the parcel back.',
+                    style: TextStyle(color: Colors.red.shade700, fontSize: 12.5)),
+              ),
             const SizedBox(height: 12),
             TextField(
               controller: _c,
               maxLines: 3,
               maxLength: 1000,
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                  labelText: 'Details', hintText: 'e.g., Recipient not home...', border: OutlineInputBorder()),
+              decoration: InputDecoration(
+                  labelText: _needsDetails ? 'Details (required)' : 'Details (optional)',
+                  hintText: 'e.g., Called twice, no answer', border: const OutlineInputBorder()),
             ),
             Row(children: [
               Expanded(
@@ -504,7 +884,7 @@ class _FailureDialogState extends State<_FailureDialog> {
             onPressed: !_canSave
                 ? null
                 : () => Navigator.pop(
-                    context, FailResult(_c.text.trim(), reasonCode: _code!.wire, photoPath: _photoPath)),
+                    context, FailResult(_c.text.trim().isEmpty ? _code!.label : _c.text.trim(), reasonCode: _code!.wire, photoPath: _photoPath)),
             child: const Text('Save'),
           ),
         ],
@@ -527,19 +907,24 @@ Future<DateTime?> showPostponeDialog(BuildContext context, Order order) async {
   final now = DateTime.now();
   final date = await showDatePicker(
     context: context,
-    helpText: 'Postpone ${order.id}',
-    initialDate: now,
+    helpText: 'Postpone ${order.displayNumber}',
+    // Tomorrow: today at 10:00 has usually passed.
+    initialDate: DateTime(now.year, now.month, now.day + 1),
     firstDate: DateTime(now.year, now.month, now.day),
     lastDate: now.add(const Duration(days: 60)),
   );
   if (date == null || !context.mounted) return null;
-  final time = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 10, minute: 0));
+  final today = DateUtils.isSameDay(date, now);
+  final time = await showTimePicker(
+    context: context,
+    helpText: 'Time on ${shortDate(date)}',
+    initialTime: today ? TimeOfDay(hour: (now.hour + 2).clamp(0, 23), minute: 0) : const TimeOfDay(hour: 10, minute: 0),
+  );
   if (time == null) return null;
-  final chosen = postponeWhen(DateTime(date.year, date.month, date.day, time.hour, time.minute), now);
+  final chosen =
+      postponeWhen(DateTime(date.year, date.month, date.day, time.hour, time.minute), DateTime.now());
   if (chosen == null) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please pick a time in the future.')));
-    }
+    if (context.mounted) showTopNotice(context, 'That time has passed. The order was not postponed.');
     return null;
   }
   return chosen;

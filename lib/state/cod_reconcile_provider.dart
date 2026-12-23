@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
+import '../models/json_utils.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 
@@ -18,7 +19,14 @@ class CodReconcileProvider extends ChangeNotifier {
   String? error;
   CodSubmitResult? lastResult;
 
+  /// Cash handed in by the last submit: the sum of the amounts shown.
+  String submittedAmount = '0.00';
+
   bool get hasSelection => selected.isNotEmpty;
+
+  /// Cash for the ticked orders.
+  String get selectedAmount =>
+      sumMoney(tasks.where((t) => selected.contains(t.taskId)).map((t) => t.codCollectedAmount));
 
   Future<void> load() async {
     isLoading = true;
@@ -61,7 +69,8 @@ class CodReconcileProvider extends ChangeNotifier {
   /// Returns true on success. Settled tasks are removed locally.
   Future<bool> submitSelected({String paymentMethod = 'cash', String? notes}) async {
     final ids = selected.toList();
-    if (ids.isEmpty) return false;
+    if (ids.isEmpty || isSubmitting) return false;
+    final amount = selectedAmount;
     isSubmitting = true;
     error = null;
     notifyListeners();
@@ -69,6 +78,7 @@ class CodReconcileProvider extends ChangeNotifier {
       lastResult = ids.length == 1
           ? await _api.submitCod(ids.first, paymentMethod: paymentMethod, notes: notes)
           : await _api.submitCodBulk(ids, paymentMethod: paymentMethod, notes: notes);
+      submittedAmount = amount;
       selected.clear();
       // Re-fetch so the task list AND the headline total reflect the server's
       // post-settlement state (spec: "Success → snackbar + refresh").
@@ -76,7 +86,17 @@ class CodReconcileProvider extends ChangeNotifier {
       await load();
       return true;
     } on ApiException catch (e) {
-      error = e.userMessage;
+      if (!e.isRetryable) {
+        error = e.userMessage;
+        return false;
+      }
+      // The answer never came: the office may have it already. Show what the server
+      // has now, so the same cash is not handed in twice.
+      isSubmitting = false;
+      await load();
+      error = error == null
+          ? 'No answer from the server. This list is up to date: check it before you submit again.'
+          : 'No answer from the server. Open this page again when you are online, before you submit again.';
       return false;
     } catch (_) {
       error = 'Could not submit COD.';

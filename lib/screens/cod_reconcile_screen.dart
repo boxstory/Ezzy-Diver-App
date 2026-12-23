@@ -24,6 +24,13 @@ class CodReconcileScreen extends StatelessWidget {
 /// Payment methods valid for a single submit; `pos` is dropped for bulk.
 const _methodsSingle = ['cash', 'pos', 'fawran', 'bank', 'atm'];
 const _methodsBulk = ['cash', 'fawran', 'bank', 'atm'];
+const _methodNames = {
+  'cash': 'Cash',
+  'pos': 'Card / POS',
+  'fawran': 'Fawran',
+  'bank': 'Bank transfer',
+  'atm': 'ATM deposit',
+};
 
 class _CodReconcileView extends StatefulWidget {
   const _CodReconcileView();
@@ -48,6 +55,20 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
     final p = context.read<CodReconcileProvider>();
     // A method invalid for the current selection size falls back to cash.
     final method = _methods.contains(_method) ? _method : 'cash';
+    final n = p.selected.length;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Hand in ${qar(p.selectedAmount)}?'),
+        content: Text('$n order${n == 1 ? '' : 's'} \u00b7 ${_methodNames[method]}\n\n'
+            'Submit only what you have really given to the office. They check the amount before it is settled.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes, submit')),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
     final ok = await p.submitSelected(paymentMethod: method);
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -56,7 +77,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
       messenger.showSnackBar(SnackBar(
         content: Text(r == null
             ? 'COD submitted'
-            : 'Submitted ${qar(r.codAmount)} · ${r.tasksSettled} task(s)'),
+            : 'Submitted ${qar(p.submittedAmount)} · ${r.tasksSettled} order(s). Waiting for the office to check it.'),
       ));
     } else {
       messenger.showSnackBar(SnackBar(content: Text(p.error ?? 'Could not submit COD.')));
@@ -69,6 +90,23 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settle COD')),
+      // Pinned: the button and the amount stay in view however long the list is.
+      bottomNavigationBar: p.tasks.isEmpty
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: FilledButton.icon(
+                  onPressed: (p.selected.isEmpty || p.isSubmitting) ? null : _submit,
+                  icon: p.isSubmitting
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.send),
+                  label: Text(p.selected.isEmpty
+                      ? 'Select orders to submit'
+                      : 'Submit ${qar(p.selectedAmount)}'),
+                ),
+              ),
+            ),
       body: p.isLoading && p.tasks.isEmpty
           ? const SkeletonPage()
           : p.error != null && p.tasks.isEmpty
@@ -106,8 +144,9 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                           Row(
                             children: [
                               Expanded(
-                                child: Text('${p.selected.length} of ${p.tasks.length} selected',
-                                    style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
+                                child: Text(
+                                    '${p.selected.length} of ${p.tasks.length} selected · ${qar(p.selectedAmount)}',
+                                    style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
                               ),
                               TextButton(
                                 onPressed: () => _onSelectionChanged(
@@ -119,7 +158,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                           ),
                           const SizedBox(height: 4),
                           FleetCard(
-                            title: 'Pending tasks',
+                            title: 'Orders with cash to hand in',
                             icon: Icons.local_atm,
                             child: Material(
                               type: MaterialType.transparency,
@@ -157,23 +196,14 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                               children: [
                                 for (final m in _methods)
                                   ChoiceChip(
-                                    label: Text(m.toUpperCase()),
+                                    label: Text(_methodNames[m]!),
                                     selected: _method == m,
                                     onSelected: (_) => setState(() => _method = m),
                                   ),
                               ],
                             ),
                           ),
-                          const SizedBox(height: 20),
-                          FilledButton.icon(
-                            onPressed: (p.selected.isEmpty || p.isSubmitting) ? null : _submit,
-                            icon: p.isSubmitting
-                                ? const SizedBox(
-                                    width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                : const Icon(Icons.send),
-                            label: const Text('Submit'),
-                          ),
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 8),
                         ],
                       ),
                     ),

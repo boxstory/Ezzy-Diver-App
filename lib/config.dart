@@ -1,6 +1,7 @@
 // Build-time configuration with dev/prod/mock flavors.
 //
 //   flutter run                                   -> ENV=dev  -> local backend
+//   flutter build apk --release                   -> ENV=prod -> live backend
 //   flutter run --dart-define=ENV=prod            -> prod backend
 //   flutter run --dart-define=ENV=mock            -> mock data (no backend)
 //   flutter run --dart-define=API_BASE_URL=https://api.example.com/api/v1/
@@ -22,7 +23,7 @@ String resolveBaseUrl(String env, String override) {
       return 'http://localhost:8000/api/v1/';
     case 'prod':
       return const String.fromEnvironment('PROD_BASE_URL',
-          defaultValue: 'https://CHANGE-ME.example.com/api/v1/');
+          defaultValue: 'https://ezzydelivery.qa/api/v1/');
     case 'mock':
     default:
       return '';
@@ -30,8 +31,13 @@ String resolveBaseUrl(String env, String override) {
 }
 
 class AppConfig {
+  /// Shown to the driver; keep the same as `version` in pubspec.yaml.
+  static const version = '1.2.0';
+
   static String get apiBaseUrl => resolveBaseUrl(
-        const String.fromEnvironment('ENV', defaultValue: 'dev'),
+        // A release build is for drivers: never leave it pointing at a laptop.
+        const String.fromEnvironment('ENV',
+            defaultValue: bool.fromEnvironment('dart.vm.product') ? 'prod' : 'dev'),
         const String.fromEnvironment('API_BASE_URL'),
       );
 

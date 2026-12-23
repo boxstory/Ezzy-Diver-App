@@ -103,8 +103,11 @@ class _BatchCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
+            if (b.pickupLocationTitle != null)
+              Text('From ${b.pickupLocationTitle}',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: context.ez.textStrong, fontSize: 13)),
             if (b.hubWarehouseName != null)
-              Text(b.hubWarehouseName!, style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
+              Text('To ${b.hubWarehouseName}', style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
             const SizedBox(height: 10),
             Row(
               children: [

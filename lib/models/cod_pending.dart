@@ -13,6 +13,16 @@ class CodPending {
     this.tasks = const [],
   });
 
+  /// The same list with only the cash to hand in for each job. An order paid part
+  /// by card owes just its cash part; one paid fully by card is left out.
+  CodPending cashOnly(Map<int, String> handin) {
+    final cash = [
+      for (final t in tasks)
+        if (handin[t.taskId] case final amount?) t.withAmount(amount),
+    ];
+    return CodPending(count: cash.length, totalPendingCod: totalPendingCod, tasks: cash);
+  }
+
   factory CodPending.fromJson(Map<String, dynamic> j) => CodPending(
         count: jint(j['count']),
         totalPendingCod: jmoney(j['total_pending_cod']),
@@ -40,6 +50,15 @@ class CodPendingTask {
     this.codCollectedAmount = '0',
     this.codCollectedAt,
   });
+
+  CodPendingTask withAmount(String amount) => CodPendingTask(
+        taskId: taskId,
+        taskNumber: taskNumber,
+        orderNumber: orderNumber,
+        customerName: customerName,
+        codCollectedAmount: amount,
+        codCollectedAt: codCollectedAt,
+      );
 
   factory CodPendingTask.fromJson(Map<String, dynamic> j) => CodPendingTask(
         taskId: jint(j['task_id']),

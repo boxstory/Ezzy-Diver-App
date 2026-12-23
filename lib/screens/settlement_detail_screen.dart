@@ -118,15 +118,21 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
                         for (final t in s.transactions)
                           FleetListItem(
                             icon: t.type == 'bonus' ? Icons.card_giftcard : Icons.payments,
-                            tone: t.amount.startsWith('-') ? FleetTone.danger : FleetTone.success,
+                            tone: t.isCustomerCash
+                                ? FleetTone.neutral
+                                : t.isOut
+                                    ? FleetTone.danger
+                                    : FleetTone.success,
                             title: t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                             subtitle: [t.code, t.description].where((e) => e.isNotEmpty).join(' · '),
-                            trailing: Text('${t.amount.startsWith('-') ? '' : '+'}${amount2(t.amount)} QAR',
+                            trailing: Text('${t.isOut ? '-' : '+'}${amount2(t.signedAmount.replaceFirst(RegExp('^[+-]'), ''))} QAR',
                                 style: TextStyle(
                                     fontWeight: FontWeight.w700,
-                                    color: t.amount.startsWith('-')
-                                        ? EzzyColors.danger
-                                        : EzzyColors.success)),
+                                    color: t.isCustomerCash
+                                        ? context.ez.textStrong
+                                        : t.isOut
+                                            ? EzzyColors.danger
+                                            : EzzyColors.success)),
                           ),
                       ]),
               ),
