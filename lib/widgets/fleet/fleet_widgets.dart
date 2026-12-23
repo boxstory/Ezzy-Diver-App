@@ -72,7 +72,7 @@ class FleetCard extends StatelessWidget {
                 if (icon != null) ...[Icon(icon, size: 18, color: ez.textStrong), const SizedBox(width: 8)],
                 Expanded(
                   child: Text(title!,
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: ez.textStrong)),
+                      style: Theme.of(context).textTheme.titleSmall!.copyWith(color: ez.textStrong)),
                 ),
                 if (action != null) action!,
               ],
@@ -106,8 +106,7 @@ class FleetStatTile extends StatelessWidget {
           FleetIconChip(icon, tone: tone, size: 36),
           const SizedBox(height: 12),
           Text(value,
-              style: TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.4, color: ez.textStrong)),
+              style: Theme.of(context).textTheme.titleLarge!.copyWith(color: ez.textStrong)),
           const SizedBox(height: 3),
           Text(label,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ez.textMuted)),
@@ -201,7 +200,7 @@ class FleetWalletCard extends StatelessWidget {
     final isDark = context.ez.isDark;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(EzzyColors.space5),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
         gradient: const LinearGradient(
@@ -217,7 +216,38 @@ class FleetWalletCard extends StatelessWidget {
           ),
         ],
       ),
-      child: child,
+      child: Stack(
+        children: [
+          // Soft gold glow, top trailing edge — the sparing brand accent.
+          // Directional so it mirrors to the leading edge under RTL.
+          PositionedDirectional(
+            top: -48,
+            end: -36,
+            child: Container(
+              width: 168,
+              height: 168,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    EzzyColors.gold.withValues(alpha: 0.2),
+                    EzzyColors.gold.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Gold hairline across the top of the navy card.
+              Container(height: 2, color: EzzyColors.gold),
+              Padding(padding: const EdgeInsets.all(EzzyColors.space5), child: child),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

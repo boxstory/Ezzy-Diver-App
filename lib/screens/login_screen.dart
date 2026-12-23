@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../state/auth_provider.dart';
 import '../theme.dart';
 import '../widgets/ezzy_logo.dart';
+import '../widgets/motion.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -26,6 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _submit() {
     if (_form.currentState!.validate()) {
+      Haptics.selection();
       context.read<AuthProvider>().login(_email.text, _password.text);
     }
   }
@@ -40,9 +43,19 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [EzzyColors.navy, EzzyColors.navyGradient],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
@@ -50,10 +63,11 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(children: [
                 const EzzyLogo(size: 80),
                 const SizedBox(height: 16),
-                Text('EZZY Delivery', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+                Text('EZZY Delivery',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Colors.white)),
                 const SizedBox(height: 4),
-                Text('WAY WISHES REACH YOU',
-                    style: TextStyle(color: context.ez.textMuted, letterSpacing: 1, fontSize: 12, fontWeight: FontWeight.w600)),
+                const Text('WAY WISHES REACH YOU',
+                    style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 32),
                 Card(
                   child: Padding(
@@ -78,7 +92,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         if (auth.error != null) ...[
                           const SizedBox(height: 12),
-                          Text(auth.error!, style: const TextStyle(color: Colors.red)),
+                          Text(auth.error!,
+                              style: const TextStyle(color: EzzyColors.danger, fontWeight: FontWeight.w600)),
                         ],
                         const SizedBox(height: 20),
                         FilledButton(
@@ -94,8 +109,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         if (kDebugMode) ...[
                           const SizedBox(height: 16),
-                          const Text('Debug build — enter your driver credentials',
-                              textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54)),
+                          Text('Debug build — enter your driver credentials',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 12, color: context.ez.textFaint)),
                         ],
                       ]),
                     ),
@@ -106,6 +122,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+      ),
+    ),
     );
   }
 }

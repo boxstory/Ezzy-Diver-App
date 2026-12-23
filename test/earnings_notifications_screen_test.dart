@@ -55,11 +55,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump();
 
-    await tester.scrollUntilVisible(find.text('-15 QR'), 300);
-    final debit = tester.widget<Text>(find.text('-15 QR'));
+    await tester.scrollUntilVisible(find.text('-15 QAR'), 300);
+    final debit = tester.widget<Text>(find.text('-15 QAR'));
     expect(debit.style?.color, EzzyColors.danger);
     // A credit stays green.
-    final credit = tester.widget<Text>(find.text('+25 QR'));
+    final credit = tester.widget<Text>(find.text('+25 QAR'));
     expect(credit.style?.color, EzzyColors.success);
   });
 
@@ -105,5 +105,21 @@ void main() {
     expect(find.text('All caught up'), findsOneWidget);
     // Drain the mock's pending timer so the test ends clean.
     await tester.pump(const Duration(milliseconds: 300));
+  });
+
+  testWidgets('EarningsScreen breakdown tiles label currency as QAR, not QR', (tester) async {
+    await tester.pumpWidget(ChangeNotifierProvider(
+      create: (_) => EarningsProvider(MockApiService()),
+      child: const MaterialApp(home: EarningsScreen()),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+
+    expect(find.text('This Period (QAR)'), findsOneWidget);
+    expect(find.text('To Settle (QAR)'), findsOneWidget);
+    // The old (QR) labels must be gone — one label everywhere.
+    expect(find.text('This Period (QR)'), findsNothing);
+    expect(find.text('To Settle (QR)'), findsNothing);
   });
 }

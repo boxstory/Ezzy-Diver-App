@@ -6,6 +6,7 @@ import 'package:ezzy_delivery/state/home_provider.dart';
 import 'package:ezzy_delivery/state/notifications_provider.dart';
 import 'package:ezzy_delivery/widgets/skeleton.dart';
 import 'package:ezzy_delivery/screens/home_screen.dart';
+import 'package:ezzy_delivery/theme.dart';
 
 void main() {
   testWidgets('HomeScreen renders wallet, today stats and recent activity', (tester) async {
@@ -36,6 +37,31 @@ void main() {
     expect(find.text('This Week'), findsOneWidget);
     expect(find.text('Recent Activity'), findsOneWidget);
     // mock seeds at least one transaction
-    expect(find.textContaining('QR'), findsWidgets);
+    expect(find.textContaining('QAR'), findsWidgets);
+    // Premium: the greeting carries no platform emoji.
+    expect(find.textContaining('👋'), findsNothing);
+  });
+
+  testWidgets('This Week rating uses a gold star icon, not the star emoji', (tester) async {
+    final api = MockApiService();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => HomeProvider(api)),
+          ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+
+    // No ⭐ emoji anywhere — the rating renders a gold Material star instead.
+    expect(find.textContaining('⭐'), findsNothing);
+    final goldStar = find.byWidgetPredicate(
+        (w) => w is Icon && w.icon == Icons.star && w.color == EzzyColors.gold);
+    expect(goldStar, findsOneWidget);
   });
 }

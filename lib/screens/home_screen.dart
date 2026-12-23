@@ -74,9 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-        Text('Hello${s.driverName.isNotEmpty ? ', ${s.driverName}' : ''} 👋',
-            style: TextStyle(
-                fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.5, color: context.ez.textStrong)),
+        Text('Hello${s.driverName.isNotEmpty ? ', ${s.driverName}' : ''}',
+            style: Theme.of(context).textTheme.headlineMedium!.copyWith(color: context.ez.textStrong)),
         const SizedBox(height: 4),
         Text("Here's your day at a glance.", style: TextStyle(color: context.ez.textMuted)),
         const SizedBox(height: 16),
@@ -103,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             _mini('${s.totalDeliveries}', 'Deliveries'),
             _mini('${s.successRate.toStringAsFixed(0)}%', 'Success'),
-            _mini('⭐ ${rating5(s.customerRating).toStringAsFixed(1)}', 'Rating'),
+            _mini(rating5(s.customerRating).toStringAsFixed(1), 'Rating', icon: Icons.star),
           ]),
         ),
         const SizedBox(height: 16),
@@ -155,7 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 style: TextStyle(fontSize: 11, color: context.ez.textFaint)),
                           ]),
                         ),
-                        Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)} QR',
+                        Text('${t.amount.trim().startsWith('-') ? '' : '+'}${amount2(t.amount)} QAR',
                             style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: t.amount.trim().startsWith('-') ? EzzyColors.danger : EzzyColors.success)),
@@ -170,15 +169,24 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _mini(String value, String label) => MergeSemantics(
-        child: Column(children: [
-          Text(value,
-              style: TextStyle(
-                  fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: context.ez.textStrong)),
-          const SizedBox(height: 2),
-          Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.ez.textMuted)),
-        ]),
-      );
+  Widget _mini(String value, String label, {IconData? icon}) {
+    final valueStyle = TextStyle(
+        fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: context.ez.textStrong);
+    return MergeSemantics(
+      child: Column(children: [
+        if (icon != null)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: EzzyColors.gold),
+            const SizedBox(width: 4),
+            Text(value, style: valueStyle),
+          ])
+        else
+          Text(value, style: valueStyle),
+        const SizedBox(height: 2),
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.ez.textMuted)),
+      ]),
+    );
+  }
 
   Widget _wallet(DriverStats s) => FleetWalletCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -188,19 +196,23 @@ class _HomeScreenState extends State<HomeScreen> {
               child: FleetBadge('${s.pendingCodCount} to settle', tone: FleetTone.warning),
             ),
           Row(children: [
-            Expanded(child: _heroStat('COD In-Hand', '${amount2(s.codInHand)} QR')),
-            Expanded(child: _heroStat('Wallet Available', '${amount2(s.availableCredit)} QR')),
+            Expanded(child: _heroStat('COD In-Hand', s.codInHand)),
+            Expanded(child: _heroStat('Wallet Available', s.availableCredit)),
           ]),
           const SizedBox(height: 14),
-          _heroStat('Pending Earnings', '${amount2(s.pendingEarnings)} QR'),
+          _heroStat('Pending Earnings', s.pendingEarnings),
         ]),
       );
 
-  Widget _heroStat(String label, String value) => MergeSemantics(
+  Widget _heroStat(String label, String amount) => MergeSemantics(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
           const SizedBox(height: 4),
-          Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          CountUp(
+            double.tryParse(amount.trim()) ?? 0,
+            builder: (_, v) => MoneyText(v.toStringAsFixed(2),
+                style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          ),
         ]),
       );
 }

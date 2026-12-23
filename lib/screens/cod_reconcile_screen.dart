@@ -96,7 +96,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                                 const Text('Pending COD',
                                     style: TextStyle(color: Colors.white60, fontSize: 12)),
                                 const SizedBox(height: 4),
-                                Text('${amount2(p.pending?.totalPendingCod ?? '0')} QR',
+                                Text('${amount2(p.pending?.totalPendingCod ?? '0')} QAR',
                                     style: const TextStyle(
                                         color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
                               ],
@@ -140,7 +140,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                                             .where((s) => s.isNotEmpty)
                                             .join(' · '),
                                         style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
-                                    secondary: Text('${amount2(t.codCollectedAmount)} QR',
+                                    secondary: Text('${amount2(t.codCollectedAmount)} QAR',
                                         style: TextStyle(
                                             fontWeight: FontWeight.w700, color: context.ez.textStrong)),
                                   ),

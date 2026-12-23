@@ -8,6 +8,7 @@ import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/session_store.dart';
 import 'package:ezzy_delivery/state/auth_provider.dart';
 import 'package:ezzy_delivery/screens/login_screen.dart';
+import 'package:ezzy_delivery/theme.dart';
 
 class _SpyAuth extends AuthProvider {
   _SpyAuth() : super(MockApiService(), SessionStore());
@@ -15,6 +16,12 @@ class _SpyAuth extends AuthProvider {
   @override
   Future<void> login(String email, String password) async {
     calls.add([email, password]);
+  }
+}
+
+class _ErrAuth extends AuthProvider {
+  _ErrAuth() : super(MockApiService(), SessionStore()) {
+    error = 'Invalid email or password';
   }
 }
 
@@ -51,6 +58,16 @@ void main() {
     expect(auth.calls, [
       ['driver1', 'secret']
     ]);
+  });
+
+  testWidgets('the error text uses the danger token (not raw red), legible in dark mode',
+      (tester) async {
+    await tester.pumpWidget(ChangeNotifierProvider<AuthProvider>.value(
+      value: _ErrAuth(),
+      child: MaterialApp(theme: ezzyDarkTheme, home: const LoginScreen()),
+    ));
+    final err = tester.widget<Text>(find.text('Invalid email or password'));
+    expect(err.style!.color, EzzyColors.danger);
   });
 
   testWidgets('Forgot password launches the reset URL', (tester) async {

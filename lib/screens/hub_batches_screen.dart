@@ -112,7 +112,7 @@ class _BatchCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text('${b.orderCount} orders', style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
                 const Spacer(),
-                Text('${amount2(b.driverEarnings)} QR',
+                Text('${amount2(b.driverEarnings)} QAR',
                     style: const TextStyle(fontWeight: FontWeight.w700, color: EzzyColors.success)),
               ],
             ),

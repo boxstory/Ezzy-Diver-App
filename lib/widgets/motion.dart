@@ -100,3 +100,136 @@ class Haptics {
     if (enabled) HapticFeedback.heavyImpact();
   }
 }
+
+/// Tweens a number from 0 up to [end] once, on first build, and rebuilds
+/// [builder] with the running value — a premium cue for hero figures. Honors
+/// the OS reduce-motion setting: when animations are disabled it shows [end]
+/// immediately with no tween.
+class CountUp extends StatefulWidget {
+  const CountUp(
+    this.end, {
+    super.key,
+    required this.builder,
+    this.duration = const Duration(milliseconds: 650),
+  });
+
+  final double end;
+  final Widget Function(BuildContext context, double value) builder;
+  final Duration duration;
+
+  @override
+  State<CountUp> createState() => _CountUpState();
+}
+
+class _CountUpState extends State<CountUp> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: widget.duration);
+  late Animation<double> _a = _tween();
+  bool _reduce = false;
+
+  Animation<double> _tween() =>
+      Tween<double>(begin: 0, end: widget.end).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_reduce) _c.forward();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  }
+
+  @override
+  void didUpdateWidget(CountUp old) {
+    super.didUpdateWidget(old);
+    if (old.end != widget.end) {
+      _a = _tween();
+      if (!_reduce) _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reduce) return widget.builder(context, widget.end);
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (ctx, _) => widget.builder(ctx, _a.value),
+    );
+  }
+}
+
+/// Wraps a tappable [child] with a brief scale-down on press plus a selection
+/// haptic — a cheap, premium press cue. Honors the OS reduce-motion setting:
+/// when animations are disabled it is a plain tap with no scaling.
+class PressableScale extends StatefulWidget {
+  const PressableScale({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.scale = 0.97,
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final double scale;
+
+  @override
+  State<PressableScale> createState() => _PressableScaleState();
+}
+
+class _PressableScaleState extends State<PressableScale> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 90),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _tap() {
+    Haptics.selection();
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (reduce) {
+      return GestureDetector(
+        key: const ValueKey('pressable-static'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _tap,
+        child: widget.child,
+      );
+    }
+    return GestureDetector(
+      key: const ValueKey('pressable-animated'),
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _c.forward(),
+      onTapUp: (_) => _c.reverse(),
+      onTapCancel: () => _c.reverse(),
+      onTap: _tap,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) => Transform.scale(
+          scale: 1 - (1 - widget.scale) * _c.value,
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}

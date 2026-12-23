@@ -175,11 +175,33 @@ extension EzzyThemeX on BuildContext {
   EzzyTokens get ez => Theme.of(this).extension<EzzyTokens>() ?? EzzyTokens.light;
 }
 
+/// The app's semantic type scale. Sizes and weights live here once; call sites
+/// read `Theme.of(context).textTheme.*` and set only `color` (from `context.ez`).
+/// Number-bearing styles use tabular figures so digits don't jitter on refresh.
+const _tnum = <FontFeature>[FontFeature.tabularFigures()];
+TextTheme _textTheme() => const TextTheme(
+      headlineMedium: TextStyle(
+          fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.5, fontFeatures: _tnum),
+      titleLarge: TextStyle(
+          fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.4, fontFeatures: _tnum),
+      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: -0.2),
+      titleSmall: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      bodyMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      bodySmall: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      labelMedium: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+      labelSmall: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500),
+    );
+
 ThemeData _buildTheme(Brightness brightness, EzzyTokens tokens) {
   final isDark = brightness == Brightness.dark;
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
+    fontFamily: 'Inter',
+    textTheme: _textTheme().apply(
+      bodyColor: tokens.textStrong,
+      displayColor: tokens.textStrong,
+    ),
     colorScheme: ColorScheme.fromSeed(
       seedColor: EzzyColors.navy,
       brightness: brightness,
