@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../models/driver_profile.dart';
 import '../models/driver_vehicle.dart';
+import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../state/profile_provider.dart';
 import '../theme.dart';
@@ -53,6 +54,7 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
   String? _frontPath;
   String? _backPath;
   bool _submitting = false;
+  String? _numberError;
 
   @override
   void initState() {
@@ -71,14 +73,58 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
   }
 
   Future<void> _pick(bool front) async {
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 70);
-    if (x == null) return;
-    setState(() => front ? _frontPath = x.path : _backPath = x.path);
+    final from = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera)),
+          ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (from == null) return;
+    final XFile? x;
+    try {
+      x = await ImagePicker().pickImage(source: from, imageQuality: 70, maxWidth: 2000);
+    } catch (_) {
+      // pickImage throws (PlatformException) on denied camera/gallery permission
+      // or a picker already open; tell the driver instead of failing silently.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open the camera or gallery.')));
+      return;
+    }
+    if (x == null || !mounted) return;
+    setState(() => front ? _frontPath = x!.path : _backPath = x!.path);
+  }
+
+  Future<void> _pickExpiry() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      helpText: 'Expiry date on the document',
+      initialDate: DateTime.tryParse(_expiryCtrl.text) ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 20),
+    );
+    if (d == null || !mounted) return;
+    setState(() => _expiryCtrl.text =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}');
   }
 
   Future<void> _submit() async {
     final number = _numberCtrl.text.trim();
-    if (number.isEmpty) return;
+    if (number.isEmpty) {
+      setState(() => _numberError = 'Enter the number on the document');
+      return;
+    }
     setState(() => _submitting = true);
     final api = context.read<ApiService>();
     final profile = context.read<ProfileProvider>();
@@ -100,8 +146,9 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
         _backPath = null;
       });
       messenger.showSnackBar(SnackBar(content: Text('Document $action — pending review')));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not upload the document.')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e is ApiException ? e.userMessage : 'Could not upload the document. Please try again.')));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -127,7 +174,7 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  _vehicles(d),
+                  _vehicles(d, canEdit: p.canEditProfile),
                   const SizedBox(height: 16),
                   _documents(d),
                   const SizedBox(height: 16),
@@ -139,7 +186,7 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
     );
   }
 
-  Widget _vehicles(DriverProfile d) => FleetCard(
+  Widget _vehicles(DriverProfile d, {required bool canEdit}) => FleetCard(
         title: 'Vehicles',
         icon: Icons.directions_car,
         child: Column(
@@ -158,21 +205,25 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
                       .whereType<String>()
                       .where((e) => e.isNotEmpty)
                       .join(' · '),
-                  onTap: () => _openVehicleSheet(existing: v),
+                  onTap: canEdit ? () => _openVehicleSheet(existing: v) : null,
                   trailing: FleetBadge(
                     v.vehicleStatus.isEmpty ? '—' : v.vehicleStatus,
                     tone: v.vehicleStatus == 'active' ? FleetTone.success : FleetTone.neutral,
                   ),
                 ),
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _submitting ? null : () => _openVehicleSheet(),
-                icon: const Icon(Icons.add),
-                label: const Text('Add vehicle'),
-              ),
-            ),
+            if (canEdit)
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _submitting ? null : () => _openVehicleSheet(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add vehicle'),
+                ),
+              )
+            else
+              const Text('Contact the office to change this.',
+                  style: TextStyle(color: EzzyColors.grey500, fontSize: 13)),
           ],
         ),
       );
@@ -189,7 +240,8 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
     );
   }
 
-  Future<void> _saveVehicle(DriverVehicle? existing, String type, String? no,
+  /// Null when saved, else why not (shown in the form, which stays open).
+  Future<String?> _saveVehicle(DriverVehicle? existing, String type, String? no,
       String? model, String? color, String status) async {
     final api = context.read<ApiService>();
     final profile = context.read<ProfileProvider>();
@@ -214,11 +266,11 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
         );
       }
       await profile.load();
-      if (!mounted) return;
       messenger.showSnackBar(SnackBar(
           content: Text(existing == null ? 'Vehicle added' : 'Vehicle updated')));
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Could not save the vehicle.')));
+      return null;
+    } catch (e) {
+      return e is ApiException ? e.userMessage : 'Could not save the vehicle. Please try again.';
     }
   }
 
@@ -262,13 +314,19 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
             TextField(
               key: const Key('doc_number'),
               controller: _numberCtrl,
-              decoration: const InputDecoration(labelText: 'Document number'),
+              onChanged: (_) {
+                if (_numberError != null) setState(() => _numberError = null);
+              },
+              decoration: InputDecoration(labelText: 'Document number', errorText: _numberError),
             ),
             const SizedBox(height: 12),
             TextField(
               key: const Key('doc_expiry'),
               controller: _expiryCtrl,
-              decoration: const InputDecoration(labelText: 'Expiry (YYYY-MM-DD, optional)'),
+              readOnly: true,
+              onTap: _pickExpiry,
+              decoration: const InputDecoration(
+                  labelText: 'Expiry date (optional)', suffixIcon: Icon(Icons.calendar_month)),
             ),
             const SizedBox(height: 12),
             Row(children: [
@@ -310,7 +368,7 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
 class _VehicleSheet extends StatefulWidget {
   const _VehicleSheet({required this.onSubmit, this.existing});
   final DriverVehicle? existing;
-  final Future<void> Function(
+  final Future<String?> Function(
       String type, String? no, String? model, String? color, String status) onSubmit;
 
   @override
@@ -324,6 +382,7 @@ class _VehicleSheetState extends State<_VehicleSheet> {
   late final TextEditingController _modelCtrl;
   late final TextEditingController _colorCtrl;
   bool _busy = false;
+  String? _error;
 
   @override
   void initState() {
@@ -352,16 +411,24 @@ class _VehicleSheetState extends State<_VehicleSheet> {
   }
 
   Future<void> _save() async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     final navigator = Navigator.of(context);
-    await widget.onSubmit(
+    final error = await widget.onSubmit(
       _type,
       _trimOrNull(_noCtrl),
       _trimOrNull(_modelCtrl),
       _trimOrNull(_colorCtrl),
       _status,
     );
-    if (mounted) navigator.pop();
+    if (!mounted) return;
+    if (error == null) return navigator.pop();
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   @override
@@ -418,6 +485,10 @@ class _VehicleSheetState extends State<_VehicleSheet> {
               ],
               onChanged: (v) => setState(() => _status = v ?? _status),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: const TextStyle(color: EzzyColors.danger)),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,

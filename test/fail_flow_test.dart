@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezzy_delivery/models/order.dart';
@@ -23,6 +24,36 @@ void main() {
     expect(r.reason, 'Nobody answered');
     expect(r.reasonCode, 'customer_not_home');
     expect(r.photoPath, 'p.jpg');
+  });
+
+  testWidgets('the failed dialog fits a phone and saves once reason and details are filled', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final order = (await tester.runAsync(() => MockApiService().getOrders()))!.orders.first;
+    FailResult? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => TextButton(
+          onPressed: () async => result = await showFailureDialog(context, order),
+          child: const Text('open'),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(order.displayNumber), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<FailReason>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(FailReason.customerNotHome.label).last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Nobody answered');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(result?.reasonCode, 'customer_not_home');
+    expect(result?.reason, 'Nobody answered');
+    expect(tester.takeException(), isNull);
   });
 
   test('mock addFailureReason accepts a reason code + photo and returns failed', () async {

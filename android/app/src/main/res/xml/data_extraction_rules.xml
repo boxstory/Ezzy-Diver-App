@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  No app data may leave the device. The order cache and offline queue hold
+  customer names, addresses, phone numbers and delivery codes, so both cloud
+  backup (Auto Backup / adb backup) and device-to-device transfer (Android 12+)
+  are blocked. `android:allowBackup="false"` already disables cloud/adb backup;
+  the <device-transfer> block closes the D2D path as well.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" />
+        <exclude domain="database" />
+        <exclude domain="file" />
+        <exclude domain="external" />
+        <exclude domain="root" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" />
+        <exclude domain="database" />
+        <exclude domain="file" />
+        <exclude domain="external" />
+        <exclude domain="root" />
+    </device-transfer>
+</data-extraction-rules>

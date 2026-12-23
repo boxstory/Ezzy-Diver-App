@@ -18,14 +18,19 @@ class AuthProvider extends ChangeNotifier {
   /// An expired access token is fine: the API layer refreshes it on first use,
   /// and signs the driver out if that fails.
   Future<void> restoreSession() async {
-    final s = await _session.load();
-    if (s != null && !(s.isExpired && s.refreshToken == null)) {
-      user = s.user;
-    } else if (s != null) {
-      await _session.clear();
+    try {
+      final s = await _session.load();
+      if (s != null && !(s.isExpired && s.refreshToken == null)) {
+        user = s.user;
+      } else if (s != null) {
+        await _session.clear();
+      }
+    } catch (_) {
+      // Never let a session-restore failure hang the app on the splash screen.
+    } finally {
+      isRestoring = false;
+      notifyListeners();
     }
-    isRestoring = false;
-    notifyListeners();
   }
 
   Future<void> login(String email, String password) async {
@@ -35,6 +40,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       final s = await _api.login(email, password);
       await _session.save(s);
+      await _session.saveLastEmail(email.trim());
       user = s.user;
     } on ApiException catch (e) {
       error = e.kind == ApiErrorKind.unauthorized ? 'Invalid email or password' : e.userMessage;
@@ -52,6 +58,9 @@ class AuthProvider extends ChangeNotifier {
     user = null;
     notifyListeners();
   }
+
+  /// The email/username of the last successful sign-in, for prefilling the login form.
+  Future<String?> loadLastEmail() => _session.lastEmail();
 
   /// Called by the API layer when the server rejects the session.
   void handleExpiredSession() {

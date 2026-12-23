@@ -32,6 +32,12 @@ class DriverStats {
   final String pendingSettlementAmount;
   final String totalLifetimeEarnings;
 
+  /// Finished jobs only, as the driver PWA counts them: [totalDeliveries] also
+  /// holds jobs still open, which would drag the success rate down.
+  int get finishedDeliveries => completedDeliveries + failedDeliveries;
+  double get finishedSuccessRate =>
+      finishedDeliveries == 0 ? 0.0 : completedDeliveries * 100 / finishedDeliveries;
+
   const DriverStats({
     this.driverName = '',
     this.codInHand = '0',

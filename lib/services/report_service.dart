@@ -8,12 +8,17 @@ class ReportService {
   ReportService(this._api);
   final ApiService _api;
 
-  Future<String> generate(List<Order> completed) async {
-    if (completed.isEmpty) return 'No completed orders found to generate a report.';
+  /// The report for one [day]. [completed] may hold other days too: it is only
+  /// used when the server cannot be reached.
+  Future<String> generate(List<Order> completed, {required DateTime day}) async {
     try {
-      return await _api.dailyReport(DateTime.now());
+      return await _api.dailyReport(day);
     } on ApiException catch (e) {
-      return 'Could not get the report from the server (${e.userMessage}).\n\nOffline summary:\n\n${localSummary(completed)}';
+      final own = completed.where((o) {
+        final at = o.completedAt?.toLocal();
+        return at != null && at.year == day.year && at.month == day.month && at.day == day.day;
+      }).toList();
+      return '${e.userMessage}\n\nFrom this phone:\n\n${localSummary(own)}';
     }
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../models/driver_stats.dart';
+import '../models/driver_work.dart';
 import '../models/transaction.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
@@ -12,8 +13,19 @@ class HomeProvider extends ChangeNotifier {
 
   DriverStats? stats;
   List<Transaction> recent = const [];
+
+  /// Collections by payment method; null when the server does not send it.
+  CashSummary? cash;
   bool isLoading = false;
   String? error;
+
+  /// Forgets the signed-out driver. Does not notify: called before the next screen is built.
+  void reset() {
+    stats = null;
+    recent = const [];
+    cash = null;
+    error = null;
+  }
 
   Future<void> load() async {
     isLoading = true;
@@ -26,6 +38,11 @@ class HomeProvider extends ChangeNotifier {
       ]);
       stats = results[0] as DriverStats;
       recent = (results[1] as List<Transaction>).take(6).toList();
+      try {
+        cash = await _api.getCashSummary();
+      } on ApiException catch (_) {
+        // The breakdown is extra: never fail the page for it.
+      }
     } on ApiException catch (e) {
       error = e.userMessage;
     } catch (_) {

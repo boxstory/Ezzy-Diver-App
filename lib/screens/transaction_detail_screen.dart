@@ -48,7 +48,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             );
           }
           final t = snap.data!;
-          final isDebit = t.amount.startsWith('-');
+          final isDebit = t.isOut;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -59,7 +59,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                     Text(t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
                         style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     const SizedBox(height: 6),
-                    Text('${isDebit ? '' : '+'}${amount2(t.amount)} QAR',
+                    Text('${isDebit ? '-' : '+'}${amount2(t.signedAmount.replaceFirst(RegExp('^[+-]'), ''))} QAR',
                         style: TextStyle(
                             color: isDebit ? EzzyColors.gold : Colors.white,
                             fontSize: 30,

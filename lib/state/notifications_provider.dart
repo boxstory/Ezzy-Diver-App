@@ -14,6 +14,13 @@ class NotificationsProvider extends ChangeNotifier {
   bool isLoading = false;
   String? error;
 
+  /// Forgets the signed-out driver. Does not notify: called before the next screen is built.
+  void reset() {
+    items = const [];
+    unreadCount = 0;
+    error = null;
+  }
+
   Future<void> setUnreadOnly(bool v) async {
     if (v == unreadOnly) return;
     unreadOnly = v;

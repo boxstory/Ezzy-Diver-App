@@ -10,6 +10,7 @@ import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
 import '../models/parsed_address.dart';
+import '../models/driver_work.dart';
 
 /// The contract between the app and any backend. See docs/API.md.
 ///
@@ -17,6 +18,10 @@ import '../models/parsed_address.dart';
 abstract class ApiService {
   /// Called when the server says the session is no longer valid (gap 3).
   void Function()? onUnauthorized;
+
+  /// Whether the server lets drivers edit vehicles and their profile photo.
+  /// When false the UI hides those actions instead of letting them fail.
+  bool get canEditProfile;
 
   Future<AuthSession> login(String email, String password);
 
@@ -72,6 +77,24 @@ abstract class ApiService {
   /// AI address-parse preview (nothing persisted). ONLINE-ONLY: never queued;
   /// throws ApiException when offline, rate-limited (429) or AI is down (503).
   Future<ParsedAddress> parseOrderAddress(String orderId, String text);
+
+  /// Jobs nobody is on that this driver may take.
+  Future<List<OpenJob>> getOpenJobs();
+
+  /// Takes an open job by its numeric task id. Throws with the server's reason
+  /// when it is refused (already taken, over the cash limit, ...).
+  Future<void> takeJob(int taskId);
+
+  /// Parcels the driver still holds and must bring back.
+  Future<List<ParcelReturn>> getParcelsToReturn();
+
+  /// Says the driver gave parcel [id] to the staff. It stays on his list until
+  /// they scan it in.
+  Future<void> handInParcel(String id);
+
+  /// Collections since the last hand-in by payment method; null when the
+  /// server has no such summary.
+  Future<CashSummary?> getCashSummary();
 
   /// End-of-day summary written by the server (gap 14).
   Future<String> dailyReport(DateTime day);

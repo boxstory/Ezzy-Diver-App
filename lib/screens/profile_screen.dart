@@ -4,11 +4,13 @@ import '../widgets/skeleton.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../config.dart';
 import '../models/driver_profile.dart';
 import '../state/auth_provider.dart';
 import '../state/duty_provider.dart';
 import '../state/orders_provider.dart';
 import '../state/profile_provider.dart';
+import '../services/location_service.dart';
 import '../services/push_service.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
@@ -46,15 +48,82 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _ => ('Offline', FleetTone.neutral),
       };
 
+  /// On/off-duty control. Moved here from the Tasks app bar so there is one place
+  /// to go on duty, and status updates on every other screen are gated on it.
+  Widget _dutyCard(DutyProvider duty) {
+    final on = duty.onDuty;
+    final tone = on ? EzzyColors.success : EzzyColors.grey400;
+    return FleetCard(
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: tone.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
+          ),
+          child: Icon(on ? Icons.gps_fixed : Icons.gps_off, color: tone),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(on ? 'On duty' : 'Off duty',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: context.ez.textStrong)),
+            const SizedBox(height: 2),
+            Text(on ? 'Sharing your location with the office' : 'Go on duty to update deliveries',
+                style: TextStyle(fontSize: 13, color: context.ez.textMuted)),
+          ]),
+        ),
+        Switch(
+          value: on,
+          onChanged: (v) async {
+            await duty.setOnDuty(v);
+            if (!mounted || !v || duty.onDuty) return;
+            final msg = duty.state == LocationState.servicesDisabled
+                ? 'Turn on location (GPS) to go on duty.'
+                : 'Location permission is needed to go on duty.';
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(msg),
+              action: SnackBarAction(label: 'Settings', onPressed: LocationService.openSettings),
+            ));
+          },
+        ),
+      ]),
+    );
+  }
+
   Future<void> _pickAvatar() async {
     final profile = context.read<ProfileProvider>();
     final messenger = ScaffoldMessenger.of(context);
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
+    final XFile? x;
+    try {
+      x = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
+    } catch (_) {
+      // pickImage throws (PlatformException) on denied gallery permission or a
+      // picker already open; tell the driver instead of failing silently.
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Could not open the photo gallery.')));
+      return;
+    }
     if (x == null) return;
     final ok = await profile.uploadAvatar(x.path);
     if (!mounted) return;
     messenger.showSnackBar(SnackBar(
         content: Text(ok ? 'Photo updated' : (profile.error ?? 'Could not update your photo.'))));
+  }
+
+  Future<void> _dial(String phone) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final ok = await launchUrl(Uri(scheme: 'tel', path: phone));
+      if (!ok && mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('No phone app to place the call.')));
+      }
+    } catch (_) {
+      // launchUrl throws when the platform has no dialer (e.g. a tablet).
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Could not place the call.')));
+    }
   }
 
   Future<void> _logout() async {
@@ -76,10 +145,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
       if (ok != true) return;
+    } else {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('Log out?'),
+          content: Text(orders.hasActiveDelivery
+              ? 'You still have an order on the road. The office will stop seeing where you are.'
+              : 'You will not get new orders on this phone until you sign in again.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Stay')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Log out')),
+          ],
+        ),
+      );
+      if (ok != true) return;
     }
-    await duty.setOnDuty(false);
-    await push.stop();
-    await orders.reset();
+    try {
+      await duty.setOnDuty(false);
+      await push.stop();
+      await orders.reset();
+    } catch (_) {
+      // Best-effort teardown; sign out regardless so the driver is never stuck
+      // logged in because one teardown step threw.
+    }
     await auth.logout();
   }
 
@@ -119,6 +208,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         if (d != null) _header(d),
+        const SizedBox(height: 16),
+        _dutyCard(context.watch<DutyProvider>()),
         const SizedBox(height: 16),
         if (d != null)
           Row(children: [
@@ -193,7 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 24),
         const Center(
-          child: Text('EZZY Delivery Driver v1.0.0',
+          child: Text('EZZY Delivery Driver v${AppConfig.version}',
               style: TextStyle(fontSize: 12, color: EzzyColors.grey400)),
         ),
         const SizedBox(height: 24),
@@ -206,15 +297,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final initials = d.name.trim().isEmpty
         ? 'D'
         : d.name.trim().split(RegExp(r'\s+')).take(2).map((w) => w[0]).join().toUpperCase();
+    final canEdit = context.read<ProfileProvider>().canEditProfile;
     final hasPhoto = d.photoUrl != null && d.photoUrl!.isNotEmpty;
     return FleetWalletCard(
       child: Row(children: [
         Semantics(
-          button: true,
-          label: 'Change profile photo',
+          button: canEdit,
+          label: canEdit ? 'Change profile photo' : 'Profile photo',
           child: GestureDetector(
             key: const Key('avatar_tap'),
-            onTap: _pickAvatar,
+            onTap: canEdit ? _pickAvatar : null,
             child: Stack(
               clipBehavior: Clip.none,
               children: [
@@ -235,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           style: const TextStyle(
                               color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
                 ),
-                Positioned(
+                if (canEdit) Positioned(
                   right: -4, bottom: -4,
                   child: Container(
                     padding: const EdgeInsets.all(4),
@@ -272,7 +364,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _info(Icons.tag, 'Driver ID', '#${d.id}'),
           _info(Icons.phone, 'Phone', d.phone ?? 'Not set',
               onTap: (d.phone != null && d.phone!.isNotEmpty)
-                  ? () => launchUrl(Uri(scheme: 'tel', path: d.phone))
+                  ? () => _dial(d.phone!)
                   : null),
           _info(Icons.email, 'Email', d.email ?? 'Not set'),
           if (d.languages != null && d.languages!.isNotEmpty)
@@ -293,7 +385,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Text(value,
                 style: TextStyle(
                     fontWeight: FontWeight.w600, fontSize: 13.5,
-                    color: onTap != null ? EzzyColors.info : EzzyColors.grey900)),
+                    color: onTap != null ? EzzyColors.info : context.ez.textStrong)),
           ),
         ]),
       );

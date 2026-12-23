@@ -38,11 +38,11 @@ void main() {
     expect(precisionChip(null), isNull);
     FleetBadge b(String p) => precisionChip(p)! as FleetBadge;
     expect(b('exact').tone, FleetTone.success);
-    expect(b('by_driver').text, 'Exact');
+    expect(b('by_driver').text, 'By Driver');
     expect(b('street').tone, FleetTone.info);
-    expect(b('landmark').text, 'Street');
+    expect(b('landmark').text, 'Landmark');
     expect(b('zone_center').tone, FleetTone.warning);
-    expect(b('ai_estimate').text, 'Zone est.');
+    expect(b('ai_estimate').text, 'AI Est.');
     expect(b('by_customer').tone, FleetTone.neutral);
   });
 }

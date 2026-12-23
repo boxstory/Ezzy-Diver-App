@@ -14,8 +14,21 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _email = TextEditingController(text: kDebugMode ? 'dvr_mskp@ezzydelivery.qa' : '');
+  // Debug builds prefill the test driver's user name; the password is
+  // never kept in the code. Release builds (kDebugMode == false) start blank.
+  final _email = TextEditingController(text: kDebugMode ? 'testdriver' : '');
   final _password = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    // A remembered email from a previous successful sign-in takes over the
+    // username field (the password still needs entering).
+    context.read<AuthProvider>().loadLastEmail().then((email) {
+      if (!mounted || email == null || email.isEmpty) return;
+      _email.text = email;
+    });
+  }
 
   @override
   void dispose() {

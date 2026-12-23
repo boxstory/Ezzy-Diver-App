@@ -6,13 +6,13 @@ import '../models/order.dart';
 import '../state/orders_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
-import '../widgets/fmt.dart';
 import '../widgets/notification_bell.dart';
+import '../widgets/open_job_card.dart';
+import '../widgets/parcel_return_card.dart';
+import '../widgets/task_card.dart';
 
-/// Pickup scan tab. The native app has no camera-barcode dependency, so this
-/// mirrors the PWA scanner's manual path: enter or pick an order code, look it
-/// up in the live orders feed, and start the delivery from here. A found order
-/// shows its details and the one action that applies to its current status.
+/// Scan tab: scan a label or type an order number or name. The result is the
+/// order's own card, with the one action that applies to it now.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
   @override
@@ -30,35 +30,17 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Future<void> _scanWithCamera() async {
-    final code = await Navigator.of(context).push<String>(
-      EzzyPageRoute(builder: (_) => const _CameraScanPage(), fullscreenDialog: true),
-    );
-    if (!mounted || code == null || code.trim().isEmpty) return;
+    final code = await scanLabel(context);
+    if (!mounted || code == null) return;
     setState(() {
-      _controller.text = code.trim();
-      _query = code.trim();
+      _controller.text = code;
+      _query = code;
     });
-  }
-
-  Order? _lookup(OrdersProvider orders) {
-    final q = _query.trim().toLowerCase();
-    if (q.isEmpty) return null;
-    for (final o in orders.orders) {
-      if (o.id.toLowerCase() == q) return o;
-    }
-    for (final o in orders.orders) {
-      if (o.id.toLowerCase().contains(q) ||
-          o.recipientName.toLowerCase().contains(q)) {
-        return o;
-      }
-    }
-    return null;
   }
 
   @override
   Widget build(BuildContext context) {
     final orders = context.watch<OrdersProvider>();
-    final match = _lookup(orders);
     final assigned = orders.assigned;
 
     return Scaffold(
@@ -120,11 +102,7 @@ class _ScanScreenState extends State<ScanScreen> {
             ),
             const SizedBox(height: 16),
             if (_query.trim().isNotEmpty)
-              match == null
-                  ? const FleetCard(
-                      child: _EmptyResult(),
-                    )
-                  : _OrderResult(order: match),
+              ScanResult(_query, matchNames: true),
             if (_query.trim().isEmpty) ...[
               const SectionHeader('Assigned pickups'),
               if (assigned.isEmpty)
@@ -141,11 +119,11 @@ class _ScanScreenState extends State<ScanScreen> {
                     for (final o in assigned)
                       FleetListItem(
                         icon: Icons.inventory_2,
-                        title: o.recipientName.isEmpty ? o.id : o.recipientName,
-                        subtitle: '${o.id} · ${o.status.label}',
+                        title: o.recipientName.isEmpty ? o.displayNumber : o.recipientName,
+                        subtitle: '${o.displayNumber} · ${o.statusLabel}',
                         onTap: () => setState(() {
-                          _controller.text = o.id;
-                          _query = o.id;
+                          _controller.text = o.displayNumber;
+                          _query = o.displayNumber;
                         }),
                       ),
                   ]),
@@ -159,6 +137,103 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 }
 
+/// Opens the camera and returns the first code read, or null when closed.
+Future<String?> scanLabel(BuildContext context) async {
+  final code = await Navigator.of(context).push<String>(
+    EzzyPageRoute(builder: (_) => const _CameraScanPage(), fullscreenDialog: true),
+  );
+  final c = code?.trim() ?? '';
+  return c.isEmpty ? null : c;
+}
+
+/// Scans a label, then shows its card with Take, Accept or Start, as the PWA's
+/// "Scan package" buttons do. Nothing is taken until the driver taps.
+Future<void> scanAndShow(BuildContext context) async {
+  final code = await scanLabel(context);
+  if (code == null || !context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: false,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => SafeArea(
+      child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 16), child: ScanResult(code)),
+    ),
+  );
+}
+
+/// Scans a parcel to bring back, then asks to hand it in.
+Future<void> scanToHandIn(BuildContext context) async {
+  final code = await scanLabel(context);
+  if (code == null || !context.mounted) return;
+  final parcel = OrdersProvider.matchParcel(code, context.read<OrdersProvider>().toReturn);
+  if (parcel != null && !parcel.handedIn) return confirmHandIn(context, parcel);
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(parcel == null
+          ? 'This parcel is not on your list to bring back.'
+          : 'Already handed in. Waiting for staff to scan it.')));
+}
+
+/// The card for a scanned or typed code: one of the driver's own orders first,
+/// then an open job. Asks the server once more before saying there is none.
+class ScanResult extends StatefulWidget {
+  const ScanResult(this.code, {super.key, this.matchNames = false});
+  final String code;
+
+  /// Typed text may also be a customer's name; a label never is.
+  final bool matchNames;
+
+  @override
+  State<ScanResult> createState() => _ScanResultState();
+}
+
+class _ScanResultState extends State<ScanResult> {
+  @override
+  void initState() {
+    super.initState();
+    final p = context.read<OrdersProvider>();
+    if (!widget.matchNames && _find(p) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => p.fetch(silent: true));
+    }
+  }
+
+  static const _most = 5;
+
+  /// Several orders can match a name or part of a number. Show them all: the
+  /// first one alone could be the wrong customer's.
+  Widget? _find(OrdersProvider p) {
+    var mine = OrdersProvider.matchCodes(widget.code, p.orders);
+    final open = mine.isEmpty
+        ? OrdersProvider.matchCodes(widget.code, [for (final j in p.openJobs) j.order])
+        : const <Order>[];
+    if (mine.isEmpty && open.isEmpty && widget.matchNames) {
+      final q = widget.code.trim().toLowerCase();
+      mine = p.orders.where((o) => o.recipientName.toLowerCase().contains(q)).toList();
+    }
+    // Work still to do comes before finished orders.
+    mine = [...mine.where((o) => o.status.isActive), ...mine.where((o) => !o.status.isActive)];
+    final ids = {for (final o in open) o.id};
+    final cards = <Widget>[
+      for (final o in mine) TaskCard(key: ValueKey(o.id), order: o),
+      for (final j in p.openJobs)
+        if (ids.contains(j.order.id)) OpenJobCard(j, key: ValueKey(j.taskId)),
+    ];
+    if (cards.length < 2) return cards.firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+          cards.length > _most
+              ? '${cards.length} orders match, showing $_most. Type more to narrow it down.'
+              : '${cards.length} orders match. Check the number on the parcel.',
+          style: TextStyle(fontWeight: FontWeight.w700, color: context.ez.textStrong)),
+      for (final c in cards.take(_most)) ...[const SizedBox(height: 12), c],
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _find(context.watch<OrdersProvider>()) ?? const FleetCard(child: _EmptyResult());
+}
+
 class _EmptyResult extends StatelessWidget {
   const _EmptyResult();
   @override
@@ -168,69 +243,11 @@ class _EmptyResult extends StatelessWidget {
           Icon(Icons.search_off, color: EzzyColors.grey400),
           SizedBox(width: 10),
           Expanded(
-            child: Text('No matching order in your list.',
-                style: TextStyle(color: EzzyColors.grey600)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('No matching order in your list.', style: TextStyle(color: EzzyColors.grey600)),
+              Text('It is not in New jobs either.', style: TextStyle(color: EzzyColors.grey500, fontSize: 12.5)),
+            ]),
           ),
-        ]),
-      );
-}
-
-class _OrderResult extends StatelessWidget {
-  const _OrderResult({required this.order});
-  final Order order;
-
-  @override
-  Widget build(BuildContext context) {
-    final orders = context.read<OrdersProvider>();
-    final cod = order.collect != null || (order.codAmount ?? 0) > 0;
-    final codStr = order.collect?.amount ?? '${order.codAmount ?? 0}';
-    return FleetCard(
-      title: order.recipientName.isEmpty ? order.id : order.recipientName,
-      icon: Icons.local_shipping,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(children: [
-            FleetBadge(order.status.label,
-                tone: order.status == OrderStatus.inProgress ? FleetTone.info : FleetTone.neutral),
-            const SizedBox(width: 8),
-            if (cod) FleetBadge('COD ${qar(codStr)}', tone: FleetTone.warning),
-          ]),
-          const SizedBox(height: 10),
-          _row(Icons.tag, order.id),
-          if (order.address.isNotEmpty) _row(Icons.place, order.address),
-          if ((order.recipientPhone ?? '').isNotEmpty) _row(Icons.phone, order.recipientPhone!),
-          const SizedBox(height: 12),
-          if (order.status == OrderStatus.pending)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Start delivery'),
-                onPressed: () {
-                  orders.start(order.id);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Started ${order.id}')));
-                },
-              ),
-            )
-          else if (order.status == OrderStatus.inProgress)
-            const Text('On the road — finish it from the Tasks tab.',
-                style: TextStyle(color: EzzyColors.info, fontWeight: FontWeight.w600))
-          else
-            Text('Status: ${order.status.label}',
-                style: const TextStyle(color: EzzyColors.grey600)),
-        ],
-      ),
-    );
-  }
-
-  Widget _row(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 16, color: EzzyColors.grey400),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13.5))),
         ]),
       );
 }
@@ -294,13 +311,16 @@ class _CameraScanPageState extends State<_CameraScanPage> {
                   children: [
                     const Icon(Icons.no_photography, size: 48, color: EzzyColors.grey400),
                     const SizedBox(height: 12),
-                    Text('Camera unavailable: ${error.errorCode.name}',
+                    Text(
+                        error.errorCode == MobileScannerErrorCode.permissionDenied
+                            ? 'Allow the camera for EZZY Delivery in your phone settings to scan.'
+                            : 'The camera is not available. Type the order number instead.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: EzzyColors.grey600)),
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Enter code manually'),
+                      child: const Text('Go back'),
                     ),
                   ],
                 ),

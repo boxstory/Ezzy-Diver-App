@@ -11,6 +11,7 @@ import 'package:ezzy_delivery/services/api_exception.dart';
 import 'package:ezzy_delivery/services/api_service.dart';
 import 'package:ezzy_delivery/services/session_store.dart';
 import 'package:ezzy_delivery/services/ezzy_api_service.dart';
+import 'package:ezzy_delivery/services/rest_api_service.dart';
 
 const base = 'http://localhost:8000/api/v1/';
 
@@ -57,6 +58,27 @@ void main() {
 
   EzzyApiService make(MockClient client, SessionStore session) =>
       EzzyApiService(baseUrl: base, session: session, client: client);
+
+  test('a dropped connection is tried once more for loading, never for a change', () async {
+    final sent = <String>[];
+    final client = MockClient((r) async {
+      sent.add('${r.method} ${r.url.path.split('/v1/').last}');
+      throw http.ClientException('Connection closed before full header was received');
+    });
+    final session = await authedSession();
+    final network = throwsA(isA<ApiException>().having((e) => e.kind, 'kind', ApiErrorKind.network));
+    await expectLater(make(client, session).getProfile(), network);
+    expect(sent, hasLength(2));
+
+    sent.clear();
+    final rest = RestApiService(baseUrl: base, session: session, client: client);
+    await expectLater(rest.getOrders(), network);
+    expect(sent, hasLength(2));
+
+    sent.clear();
+    await expectLater(rest.updateOrderStatus('X-1', OrderStatus.inProgress), network);
+    expect(sent, hasLength(1));
+  });
 
   File tempPhoto() {
     final f = File('${Directory.systemTemp.path}/ezzy_test_proof.jpg');
