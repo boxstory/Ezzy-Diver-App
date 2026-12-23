@@ -305,7 +305,7 @@ void main() {
     var called = 0;
     final client = MockClient((r) async => http.Response(jsonEncode({'detail': 'Invalid token.'}), 401));
     final session = await authedSession();
-    final api = make(client, session)..onUnauthorized = () => called++;
+    final api = make(client, session)..onUnauthorized = (_) => called++;
     await expectLater(api.getOrders(), throwsA(isA<ApiException>()));
     expect(called, 1);
     expect(await session.load(), isNull);

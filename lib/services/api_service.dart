@@ -16,8 +16,11 @@ import '../models/driver_work.dart';
 ///
 /// Every method throws ApiException on failure.
 abstract class ApiService {
-  /// Called when the server says the session is no longer valid (gap 3).
-  void Function()? onUnauthorized;
+  /// Called when the server says the session is no longer valid (gap 3). The
+  /// server's own 401 message is passed when there is one (e.g. a switched-off
+  /// account's "Your account can no longer use the app. Contact operations."),
+  /// so the UI can show it verbatim; null when there is none.
+  void Function(String? message)? onUnauthorized;
 
   /// Whether the server lets drivers edit vehicles and their profile photo.
   /// When false the UI hides those actions instead of letting them fail.

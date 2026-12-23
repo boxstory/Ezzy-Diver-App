@@ -17,7 +17,7 @@ import 'api_service.dart';
 /// In-memory backend for demos and tests. Used when API_BASE_URL is not set.
 class MockApiService implements ApiService {
   @override
-  void Function()? onUnauthorized;
+  void Function(String? message)? onUnauthorized;
 
   final List<Order> _orders = _seed();
 

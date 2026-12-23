@@ -45,7 +45,7 @@ class EzzyApiService implements ApiService {
   final http.Client _client;
 
   @override
-  void Function()? onUnauthorized;
+  void Function(String? message)? onUnauthorized;
 
   /// The backend has no vehicles/ or avatar/ route.
   @override
@@ -564,7 +564,8 @@ class EzzyApiService implements ApiService {
     if (res.statusCode >= 200 && res.statusCode < 300) return json;
     if (res.statusCode == 401 && auth) {
       await _session.clear();
-      onUnauthorized?.call();
+      final m = _message(json);
+      onUnauthorized?.call(m != null && m.isNotEmpty ? m : null);
     }
     final msg = _message(json) ?? 'HTTP ${res.statusCode}';
     final kind = switch (res.statusCode) {

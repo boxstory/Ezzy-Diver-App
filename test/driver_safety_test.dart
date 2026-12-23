@@ -13,6 +13,7 @@ import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/config.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
 import 'package:ezzy_delivery/services/proof_camera.dart';
+import 'package:ezzy_delivery/services/secure_cache.dart';
 import 'package:ezzy_delivery/state/cod_reconcile_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
 import 'package:ezzy_delivery/widgets/dialogs.dart';
@@ -54,6 +55,20 @@ class _Api extends MockApiService {
     if (failing[orderId] case final e?) throw e;
     sent.add(orderId);
     return order(orderId, status: OrderStatus.failed);
+  }
+}
+
+/// A phone whose secure store can be locked for a while.
+class _Store extends SecureCache {
+  String? value;
+  bool locked = false;
+  @override
+  Future<String?> read(String key) async => locked ? throw const SecureCacheLocked() : value;
+  @override
+  Future<bool> write(String key, String v) async {
+    if (locked) return false;
+    value = v;
+    return true;
   }
 }
 
@@ -122,6 +137,24 @@ void main() {
       expect(api.sent, ['ORD-2']);
       expect((await queue.items()).single.orderId, 'ORD-1');
     });
+  });
+
+  test('a locked secure store never wipes the deliveries waiting in it', () async {
+    final store = _Store();
+    await OfflineQueue(cache: store).add('ORD-1', 'fail', {'reason': 'x'});
+
+    // The app starts again while the store does not answer, and one more is done.
+    store.locked = true;
+    final queue = OfflineQueue(cache: store);
+    await queue.add('ORD-2', 'fail', {'reason': 'y'});
+    expect(queue.saved, isFalse);
+    expect(store.value, isNot(contains('ORD-2')));
+
+    store.locked = false;
+    final api = _Api()..failing['ORD-1'] = const ApiException(ApiErrorKind.network, '');
+    await queue.flush(api);
+    expect(queue.saved, isTrue);
+    expect([for (final a in await OfflineQueue(cache: store).items()) a.orderId], ['ORD-1', 'ORD-2']);
   });
 
   test('a change refused later goes back to what the server has', () async {

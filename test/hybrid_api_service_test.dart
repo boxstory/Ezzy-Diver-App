@@ -209,7 +209,7 @@ void main() {
           ? _json({'orders': [], 'nextCursor': null})
           : _json({'message': 'Your session has expired. Sign in again.'}, 401);
     })
-      ..onUnauthorized = () => lost++;
+      ..onUnauthorized = (_) => lost++;
     await api.login('t@x.qa', 'pw');
     await api.getOrders();
     expect(lost, 0);
@@ -219,7 +219,7 @@ void main() {
 
   test('losing the wallet session ends both', () async {
     var lost = 0;
-    final api = make((_) => _json({'detail': 'Invalid token.'}, 401))..onUnauthorized = () => lost++;
+    final api = make((_) => _json({'detail': 'Invalid token.'}, 401))..onUnauthorized = (_) => lost++;
     await api.login('t@x.qa', 'pw');
     await expectLater(api.getProfile(), throwsA(isA<ApiException>()));
     await Future<void>.delayed(Duration.zero);
@@ -230,7 +230,7 @@ void main() {
 
   test('logout ends both sessions without an expired-session message', () async {
     var lost = 0;
-    final api = make((_) => _json({'message': 'no'}, 401))..onUnauthorized = () => lost++;
+    final api = make((_) => _json({'message': 'no'}, 401))..onUnauthorized = (_) => lost++;
     await api.login('t@x.qa', 'pw');
     await api.logout();
     expect(to('auth/logout').headers['Authorization'], 'Bearer acc1');

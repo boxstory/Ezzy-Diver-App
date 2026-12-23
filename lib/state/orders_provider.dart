@@ -297,7 +297,9 @@ class OrdersProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       if (e.isRetryable || e.kind == ApiErrorKind.unauthorized) {
         // Keep the change queued (retryable) or wait for re-auth.
-        _messages.add(e.queuedMessage);
+        _messages.add(_queue.saved
+            ? e.queuedMessage
+            : 'Not sent yet, and this phone could not store it. Keep the app open until you are back online.');
       } else {
         await _queue.remove(action.id);
         // Drop-and-reload on a 404 (order not found), a 403 (reassigned), or a

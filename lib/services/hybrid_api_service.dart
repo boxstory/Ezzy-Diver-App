@@ -50,17 +50,17 @@ class HybridApiService implements ApiService {
   bool _signingOut = false;
 
   @override
-  void Function()? onUnauthorized;
+  void Function(String? message)? onUnauthorized;
 
   @override
   bool get canEditProfile => _wallet.canEditProfile;
 
   // ---------- auth ----------
 
-  void _sessionLost() {
+  void _sessionLost([String? message]) {
     if (_signingOut) return; // The driver is leaving anyway.
     unawaited(_clearSessions());
-    onUnauthorized?.call();
+    onUnauthorized?.call(message);
   }
 
   Future<void> _clearSessions() => Future.wait([_ordersSession.clear(), _walletSession.clear()]);

@@ -62,11 +62,16 @@ class AuthProvider extends ChangeNotifier {
   /// The email/username of the last successful sign-in, for prefilling the login form.
   Future<String?> loadLastEmail() => _session.lastEmail();
 
-  /// Called by the API layer when the server rejects the session.
-  void handleExpiredSession() {
+  /// Called by the API layer when the server rejects the session. [message] is
+  /// the server's own 401 text when there is one — e.g. a switched-off account's
+  /// "Your account can no longer use the app. Contact operations." — shown to the
+  /// driver verbatim; otherwise the default expired-session line.
+  void handleExpiredSession([String? message]) {
     if (user == null) return;
     user = null;
-    error = 'Your session has expired. Please sign in again.';
+    error = (message != null && message.trim().isNotEmpty)
+        ? message.trim()
+        : 'Your session has expired. Sign in again.';
     notifyListeners();
   }
 }

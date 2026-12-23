@@ -5,6 +5,20 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-23
+- sending: when the phone's secure store does not answer, unsent deliveries already in it are no longer overwritten; it
+  is tried again, and the driver is told to keep the app open if a change could not be stored.
+- session: a lost refresh response (timeout / dropped connection) is now retried with the SAME refresh token
+  — the backend honours it for 60s — instead of signing the driver out on a momentary blip; a refresh the
+  server actually answers with an error is still final.
+- session: the server's own 401 message now reaches the sign-in screen verbatim, so a switched-off account
+  sees "Your account can no longer use the app. Contact operations." (was always the generic "session has
+  expired"); a disabled account no longer triggers a pointless refresh before signing out.
+- security: customer data hardened against leaking off a driver's phone — (1) the order cache and offline queue (names,
+  addresses, phones, delivery codes) are now stored encrypted at rest via the OS keystore instead of plain
+  SharedPreferences, migrating and scrubbing any old plaintext on first run; (2) Android backup disabled
+  (`allowBackup=false` + data-extraction rules) so that data can't be pulled via adb/cloud backup or device transfer;
+  (3) FLAG_SECURE blocks screenshots, screen recording and the recent-apps thumbnail; (4) auto sign-out after 30 min of
+  foreground inactivity (paused while backgrounded so a navigating driver isn't logged out; queued work is kept, not wiped).
 - duty gate: status updates (Start pickup, Delivered, Failed, Postpone, Accept/Take job, Hand-in) and the customer
   Call / WhatsApp buttons on the task card and detail sheet are now blocked while off duty — tapping shows a "Go on duty to
   …" prompt with a one-tap button. Address edits and COD settlement are unaffected.

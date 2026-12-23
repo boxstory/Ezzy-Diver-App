@@ -94,16 +94,30 @@ class OfflineQueue {
   List<PendingAction>? _items;
   int _counter = 0;
 
-  Future<List<PendingAction>> items() async {
-    if (_items != null) return _items!;
-    final raw = await _cache.read(_key);
-    if (raw == null) {
-      _items = [];
-      return _items!;
-    }
+  /// False until the stored list has really been read. While it cannot be, new
+  /// changes wait in memory and nothing is written, or it would wipe the old ones.
+  bool _loaded = false;
+  Future<List<PendingAction>>? _loading;
+
+  /// False when the last change is only in memory: closing the app would lose it.
+  bool get saved => _saved;
+  bool _saved = true;
+
+  Future<List<PendingAction>> items() {
+    if (_loaded) return Future.value(_items!);
+    return _loading ??= _load().whenComplete(() => _loading = null);
+  }
+
+  Future<List<PendingAction>> _load() async {
+    final String? raw;
     try {
-      final decoded = jsonDecode(raw);
-      final list = <PendingAction>[];
+      raw = await _cache.read(_key);
+    } on SecureCacheLocked {
+      return _items ??= [];
+    }
+    final list = <PendingAction>[];
+    try {
+      final decoded = raw == null ? null : jsonDecode(raw);
       if (decoded is List) {
         for (final e in decoded) {
           if (e is! Map) continue;
@@ -115,22 +129,24 @@ class OfflineQueue {
           }
         }
       }
-      _items = list;
     } catch (_) {
-      _items = [];
+      // Unreadable text: there is nothing to keep.
     }
+    // What was done while the store could not be read comes after what was in it.
+    _items = [...list, ...?_items];
+    _loaded = true;
     return _items!;
   }
 
   Future<void> _persist() async {
-    await _cache.write(_key, jsonEncode(_items!.map((e) => e.toJson()).toList()));
+    await items();
+    _saved = _loaded && await _cache.write(_key, jsonEncode(_items!.map((e) => e.toJson()).toList()));
   }
 
   Future<PendingAction> add(String orderId, String type, Map<String, dynamic> data) async {
-    final list = await items();
     final id = '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
     final a = PendingAction(id, orderId, type, await _keepFiles(id, data), DateTime.now());
-    list.add(a);
+    (await items()).add(a);
     await _persist();
     return a;
   }
@@ -199,6 +215,7 @@ class OfflineQueue {
   Future<void> clear() async {
     (await items()).forEach(_dropFiles);
     _items = [];
+    _loaded = true; // Wiped on purpose, whatever was stored.
     await _persist();
   }
 
@@ -206,6 +223,7 @@ class OfflineQueue {
   /// server cannot save just now waits without holding up the others. Ones the
   /// server refuses for good are dropped and reported.
   Future<({List<Order> synced, List<({String orderId, String reason})> rejected})> flush(ApiService api) async {
+    if (!_saved) await _persist();
     final synced = <Order>[];
     final rejected = <({String orderId, String reason})>[];
     final waiting = <String>{};

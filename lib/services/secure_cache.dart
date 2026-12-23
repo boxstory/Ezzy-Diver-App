@@ -2,6 +2,12 @@ import 'dart:io' show Platform;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// The phone's secure store did not answer. Not the same as "nothing stored":
+/// whoever asked must not treat it as empty and write over what is there.
+class SecureCacheLocked implements Exception {
+  const SecureCacheLocked();
+}
+
 /// Encrypted-at-rest key/value store for the two caches that carry customer
 /// data — the order list ([_cacheKey] in OrdersProvider) and the offline queue
 /// (delivery codes, "received by" names, amounts). Those used to sit in plain
@@ -11,9 +17,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// EncryptedSharedPreferences / iOS Keychain). The first read of a key also
 /// imports any plaintext an older build left in SharedPreferences and then
 /// deletes it, so nothing stays unencrypted and queued work is never lost on
-/// upgrade. If the keystore is momentarily unavailable, writes are dropped
-/// rather than written in plaintext — the cache is a convenience, not worth
-/// leaking customer data for.
+/// upgrade. If the keystore stays unavailable after a few tries, [read] throws
+/// [SecureCacheLocked] and [write] returns false; nothing is written in plaintext.
 ///
 /// Unit tests run with no secure-storage plugin registered. `flutter test`
 /// sets the `FLUTTER_TEST` environment variable; there we use plain
@@ -27,14 +32,21 @@ class SecureCache {
 
   static final bool _inTest = Platform.environment.containsKey('FLUTTER_TEST');
 
+  /// A locked keystore usually opens again within moments.
+  static Future<T> _patiently<T>(Future<T> Function() work) async {
+    for (var i = 1;; i++) {
+      try {
+        return await work();
+      } catch (_) {
+        if (i == 4) throw const SecureCacheLocked();
+        await Future<void>.delayed(Duration(milliseconds: 150 * i));
+      }
+    }
+  }
+
   Future<String?> read(String key) async {
     if (_inTest) return (await SharedPreferences.getInstance()).getString(key);
-    String? value;
-    try {
-      value = await _storage.read(key: key);
-    } catch (_) {
-      return null; // Keystore locked/unreadable: treat as "no cache".
-    }
+    final value = await _patiently(() => _storage.read(key: key));
     if (value != null) return value;
     // Secure store empty — migrate any legacy plaintext, then scrub it.
     final prefs = await SharedPreferences.getInstance();
@@ -49,15 +61,14 @@ class SecureCache {
     return legacy;
   }
 
-  Future<void> write(String key, String value) async {
-    if (_inTest) {
-      await (await SharedPreferences.getInstance()).setString(key, value);
-      return;
-    }
+  /// False when it could not be stored: never written in plaintext instead.
+  Future<bool> write(String key, String value) async {
+    if (_inTest) return (await SharedPreferences.getInstance()).setString(key, value);
     try {
-      await _storage.write(key: key, value: value);
-    } catch (_) {
-      // Keystore unavailable: do not fall back to plaintext.
+      await _patiently(() => _storage.write(key: key, value: value));
+      return true;
+    } on SecureCacheLocked {
+      return false;
     }
   }
 
