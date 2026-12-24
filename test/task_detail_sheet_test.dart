@@ -29,12 +29,12 @@ Order _order({Place? place, String? phone, GeoPoint? at}) => Order(
       location: at,
     );
 
-Future<void> _open(WidgetTester tester, Order order) async {
+Future<void> _open(WidgetTester tester, Order order, {bool onDuty = false}) async {
   final api = MockApiService();
   await tester.pumpWidget(MultiProvider(
     providers: [
       ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())..orders = [order]),
-      ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+      ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))..onDuty = onDuty),
     ],
     child: MaterialApp(
       home: Scaffold(
@@ -59,6 +59,8 @@ void main() {
         phone: '55123456',
         at: const GeoPoint(25.3, 51.5),
       ),
+      // On duty so the duty-gated Failed button reaches the failure dialog.
+      onDuty: true,
     );
     expect(find.text('Alya'), findsOneWidget);
     expect(find.text('63'), findsOneWidget);

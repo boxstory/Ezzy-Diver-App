@@ -32,19 +32,23 @@ void main() {
       providers: [
         ChangeNotifierProvider(create: (_) => ProfileProvider(api)),
         ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
       ],
       child: const MaterialApp(home: ProfileScreen()),
     ));
     await settle(tester);
 
+    // Header and first cards are in the initial viewport.
     expect(find.text('Alex Ray'), findsOneWidget);
     expect(find.text('DRV1'), findsOneWidget);
     expect(find.text('Available'), findsOneWidget);
-    expect(find.text('Account Information'), findsOneWidget);
     expect(find.text('My Earnings'), findsOneWidget);
-    // The avatar is a tappable "change photo" affordance.
+    // The avatar is a tappable "change photo" affordance (check before scrolling away).
     expect(find.byKey(const Key('avatar_tap')), findsOneWidget);
-    // The menu card is below the fold in the test viewport.
+    // The lower cards are below the fold in the test viewport; a ListView does not
+    // build off-screen children, so scroll each into view before asserting.
+    await tester.scrollUntilVisible(find.text('Account Information'), 300);
+    expect(find.text('Account Information'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Settings & Support'), 300);
     expect(find.text('Settings & Support'), findsOneWidget);
   });
