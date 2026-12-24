@@ -34,6 +34,11 @@ class AppConfig {
   /// Shown to the driver; keep the same as `version` in pubspec.yaml.
   static const version = '1.2.0';
 
+  /// Public GitHub repo that hosts release APKs, used by the in-app updater.
+  /// Each release tag (e.g. `v1.3.0`) must attach the built `app-release.apk`.
+  static const githubOwner = 'boxstory';
+  static const githubRepo = 'Ezzy-Diver-App';
+
   static String get apiBaseUrl => resolveBaseUrl(
         // A release build is for drivers: never leave it pointing at a laptop.
         const String.fromEnvironment('ENV',

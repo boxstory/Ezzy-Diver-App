@@ -6,6 +6,7 @@ import '../state/profile_provider.dart';
 import '../state/theme_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
+import '../widgets/update_dialog.dart';
 import 'help_screen.dart';
 
 /// Driver settings. The main control is availability status, which POSTs to
@@ -25,6 +26,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ('returning', 'Returning', EzzyColors.info),
     ('offline', 'Offline', EzzyColors.grey400),
   ];
+
+  bool _checkingUpdate = false;
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      await checkForUpdatesAndPrompt(context);
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
 
   @override
   void initState() {
@@ -140,6 +153,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _row('Version', AppConfig.version),
               _row('Driver ID', '#${p.profile?.id ?? '-'}'),
               const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _checkingUpdate ? null : _checkForUpdates,
+                  icon: _checkingUpdate
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.system_update),
+                  label: Text(_checkingUpdate
+                      ? 'Checking\u2026'
+                      : 'Check for updates'),
+                ),
+              ),
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(

@@ -4,6 +4,22 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-24
+- build: release signing. `android/app/build.gradle.kts` now reads `android/key.properties`
+  (git-ignored) and signs release builds with a real keystore (`android/app/ezzy-release-key.jks`,
+  alias `ezzy-release`), falling back to debug keys when that file is absent (fresh clone / CI). A
+  committed `android/key.properties.example` documents the format. This gives the in-app updater a
+  stable signing identity so updates install over previous builds. Also: `lint { checkReleaseBuilds
+  = false }` added to work around an Android-lint crash under JDK 17 (`List.removeLast()` is JDK 21+).
+- updates: in-app APK updater for sideloaded builds. Settings → App → "Check for updates" queries the
+  public GitHub repo's latest release (`boxstory/Ezzy-Diver-App`), compares its tag against the running
+  version, and — if newer — downloads the attached `.apk` and launches the Android system installer via the
+  `ota_update` plugin (progress dialog, release notes, retry on failure). Needs the
+  `REQUEST_INSTALL_PACKAGES` permission (added) and the one-time "install unknown apps" allowance; the plugin
+  supplies its own FileProvider. Each release tag must attach the built `app-release.apk`. GitHub check +
+  semver compare live in `lib/services/update_service.dart` (unit-tested); download/install UI in
+  `lib/widgets/update_dialog.dart`. Release APKs stay HTTPS-only.
+
 ## 2026-12-23
 - ui: This Week rating uses a gold Material star icon instead of the ⭐ emoji.
 - contact: call-log contact proof (Android only). After the driver taps Call, the app reads the

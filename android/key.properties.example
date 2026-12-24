@@ -1,0 +1,19 @@
+# Release signing config for the Android build. COPY this file to
+# `android/key.properties` and fill in the real values; the real file is
+# git-ignored and must NEVER be committed or shared.
+#
+# storeFile is resolved relative to android/app/ (so a keystore at
+# android/app/ezzy-release-key.jks is just "ezzy-release-key.jks").
+#
+# Generate the keystore with:
+#   keytool -genkey -v -keystore android/app/ezzy-release-key.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias ezzy-release
+#
+# IMPORTANT: back up the keystore file AND these passwords somewhere safe.
+# If they are lost you can never ship an update that installs over an existing
+# copy (Android rejects an APK signed with a different key).
+
+storePassword=CHANGEME
+keyPassword=CHANGEME
+keyAlias=ezzy-release
+storeFile=ezzy-release-key.jks
