@@ -139,4 +139,85 @@ void main() {
       expect(find.textContaining('report a failed delivery'), findsOneWidget);
     });
   });
+
+  group('payment choices', () {
+    Future<ProofResult? Function()> open(WidgetTester tester, {ProofResult? again}) async {
+      tester.view.physicalSize = const Size(400, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final order = orderWith(collect: const Collect(amount: '250.00', cod: '250.00', fee: '0.00'));
+      ProofResult? result;
+      await tester.pumpWidget(MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await Navigator.of(context).push<ProofResult>(MaterialPageRoute(
+                builder: (_) => ProofDialogBody(order: order, initialPhotoPath: 'p.jpg', again: again))),
+            child: const Text('open'),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return () => result;
+    }
+
+    DropdownButton<String> dropdown(WidgetTester tester) =>
+        tester.widget<DropdownButton<String>>(find.byType(DropdownButton<String>));
+
+    List<String?> choices(WidgetTester tester) =>
+        [for (final i in dropdown(tester).items!) (i.child as Text).data];
+
+    List<String> splitFields(WidgetTester tester) => [
+          for (final f in tester.widgetList<TextField>(find.byType(TextField)))
+            if (f.decoration?.labelText case final l?)
+              if (l.endsWith(' (QAR)') && l != 'Amount collected (QAR)') l,
+        ];
+
+    Future<void> confirm(WidgetTester tester) async {
+      await tester.tap(find.widgetWithText(FilledButton, 'Confirm delivery'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a new entry offers only the methods that are on', (tester) async {
+      await open(tester);
+      expect(choices(tester), ['Cash', 'Fawran']);
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      expect(splitFields(tester), ['Cash (QAR)', 'Fawran (QAR)']);
+    });
+
+    testWidgets('a method that is off stays chosen when the form comes back', (tester) async {
+      final result = await open(tester,
+          again: const ProofResult('p.jpg', collectedAmount: '250.00', paymentMethod: 'pos'));
+      expect(dropdown(tester).value, 'pos');
+      expect(choices(tester), ['Cash', 'Fawran', 'Card / POS']);
+      await confirm(tester);
+      expect(result()?.paymentMethod, 'pos');
+    });
+
+    testWidgets('a split part that is off is shown and still counts', (tester) async {
+      const split = {'cash': '150.00', 'pos': '100.00'};
+      final result = await open(tester,
+          again: const ProofResult('p.jpg', collectedAmount: '250.00', paymentMethod: 'cash', paymentSplit: split));
+      expect(splitFields(tester), ['Cash (QAR)', 'Fawran (QAR)', 'Card / POS (QAR)']);
+      expect(find.widgetWithText(TextField, '100.00'), findsOneWidget);
+      expect(find.textContaining('The split must add up'), findsNothing);
+      await confirm(tester);
+      expect(result()?.paymentSplit, split);
+    });
+
+    testWidgets('a payment link is shown, asks for a reference and is sent as link', (tester) async {
+      const split = {'cash': '150.00', 'link': '100.00'};
+      final result = await open(tester,
+          again: const ProofResult('p.jpg', collectedAmount: '250.00', paymentMethod: 'link', paymentSplit: split));
+      expect(dropdown(tester).value, 'link');
+      expect(choices(tester), ['Cash', 'Fawran', 'Payment link']);
+      expect(splitFields(tester), ['Cash (QAR)', 'Fawran (QAR)', 'Payment link (QAR)']);
+      await tester.enterText(find.widgetWithText(TextField, 'Payment reference'), 'LNK-1');
+      await confirm(tester);
+      expect(result()?.paymentMethod, 'link');
+      expect(result()?.paymentSplit, split);
+      expect(result()?.paymentReference, 'LNK-1');
+    });
+  });
 }
