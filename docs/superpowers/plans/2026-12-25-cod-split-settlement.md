@@ -32,6 +32,8 @@
 
 ---
 
+> **Rulings during execution (these win over the task text below):** A2's response has `electronic_items` (electronic collections since the last hand-in) and no `total_cash_to_handin`; the headline cash figure is `total_pending_cod`. A3/A4's `cash_submitted` is the deposit's own amount, net of door refunds. `verify_ids`/`verified_ids` do not exist (see A5).
+
 ## PHASE A — Backend (`ezzydelivery`)
 
 ### Task A1: Add `link` payment method and electronic classification
@@ -197,38 +199,24 @@ def test_bulk_submit_cash_submitted_is_sum_of_cash_legs():
 
 ---
 
-### Task A5: Verify-at-submit for 0-cash (fully-electronic) orders
+### Task A5: Electronic payments verified by the hand-in (redesigned 2026-12-25)
+
+Fawran/link/card-only jobs are settled at the door, and every hand-in already closes all electronic collections since the previous one. So submitting is the driver's verification: no `verify_ids`, no second flag. `cod_reconciled` (finance's bank check) is not touched.
 
 **Files:**
-- Modify: `fleet/wallet_service.py` (add `mark_electronic_verified`)
-- Modify: `ezzy_api/views.py` (`driver_cod_submit` and `driver_cod_submit_bulk` accept `verify_ids`)
-- Test: `ezzy_api/tests/test_cod_verify_electronic.py`
+- Modify: `fleet/wallet_service.py`, `ezzy_api/views.py` (new `driver/cod/confirm-electronic/` endpoint + URL)
+- Test: `ezzy_api/tests_cod_confirm_electronic.py`
 
 **Interfaces:**
-- Produces: `WalletService.mark_electronic_verified(driver, task_ids, created_by=None) -> list[int]` — inside one atomic/locked block, marks each given task `cod_settled=True`, `cod_settled_at=now` **only if** `task_cash_leg(task) <= 0` and not already settled; moves no cash; returns the ids it closed. Idempotent.
-- Produces (request): optional `verify_ids` list on both submit endpoints. Produces (response): `verified_ids` list.
+- Consumes: `open_period_collections(driver)` (A2).
+- Produces: `WalletService.confirm_electronic_handin(driver, created_by=None, notes=None) -> DriverTransaction`, a `cod_deposit` of 0.00. Raises `ValueError` when the driver holds cash, has open door refunds, or has nothing electronic in the period.
+- Produces (response): `transaction_code`, `cash_submitted` = `0.00`, `electronic_totals`, `electronic_items`, `submitted_at`.
 
-- [ ] **Step 1: Write failing tests**
-```python
-def test_verify_marks_zero_cash_order_settled_without_cash_move():
-    before = WalletService.live_cod_in_hand(driver)
-    r = post('/api/v1/driver/cod/submit/', {'task_id':cash_id, 'verify_ids':[elec_id]})
-    assert r.status_code == 200 and elec_id in r.json()['verified_ids']
-    elec.refresh_from_db(); assert elec.cod_settled is True
-    assert WalletService.live_cod_in_hand(driver) == before - Decimal('cash_leg_of_cash_id')
-
-def test_verify_is_idempotent():
-    post(..., {'verify_ids':[elec_id]}); r2 = post(..., {'verify_ids':[elec_id]})
-    assert elec_id not in r2.json()['verified_ids']  # already closed
-
-def test_verify_refuses_order_with_cash_leg():
-    r = post(..., {'verify_ids':[split_id]})  # has cash leg
-    assert split_id not in r.json()['verified_ids']
-```
+- [ ] **Step 1: Write failing tests** - a Fawran-only period gives a 0.00 deposit whose `deposit_method_breakdown` shows the Fawran; `live_cod_in_hand` and `wallet_balance` unchanged; pending `electronic_items` empty afterwards; a second call is refused; refused while cash is held or a door refund is open; no journal entry with an amount.
 - [ ] **Step 2: Run tests, verify fail.**
-- [ ] **Step 3: Implement `mark_electronic_verified` in `fleet/wallet_service.py` (lock the driver + tasks, guard `task_cash_leg<=0` and `not cod_settled`, set settled fields, no `record_transaction` for cash). Call it from both submit views with the request's `verify_ids`, inside their existing atomic blocks; add `verified_ids` to both responses.**
-- [ ] **Step 4: Run tests, verify PASS; also run `fleet` + `driver_api` COD suites to confirm `live_cod_in_hand` unaffected.**
-- [ ] **Step 5: Commit** — `feat(cod): mark 0-cash electronic orders verified at submit`
+- [ ] **Step 3: Implement under the driver row lock.**
+- [ ] **Step 4: Run tests plus the fleet, driver_api and books COD modules, verify PASS.**
+- [ ] **Step 5: Commit** - `feat(cod): confirm electronic-only collections as a hand-in`
 
 ---
 
