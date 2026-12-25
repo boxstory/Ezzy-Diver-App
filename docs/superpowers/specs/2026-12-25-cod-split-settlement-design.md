@@ -70,12 +70,28 @@ reporting** gap, plus one new payment method.
   total.
 - After submit, show a **settlement slip** (combined statement): cash handed in,
   electronic verified, per-method totals, transaction code, date/time, order count.
+  **Shareable** — exportable as PDF / via the share sheet.
 - Allow a **settle-time split** on **single-order** submit (cash + electronic),
   reusing the existing door-split machinery.
 - Make submit **responses truthful** (return the deposited cash + the electronic
   legs settled).
 - Carry the electronic legs onto the **office/COD settlement record** so the office
-  statement shows the full picture.
+  statement shows the full picture (app transaction detail + office ledger, §5d).
+- **Mark electronic legs verified at submit:** confirming a hand-in also marks the
+  electronic legs of included **0-cash (fully-electronic) orders** as
+  verified/settled so they drop off the pending list (see §5e).
+
+### Temporary app method gating (user decision, 2026-12-25 — "until we confirm soon")
+In the **app only**, and **temporarily**, do **not** offer these as selectable
+payment/settle methods: **Card/POS (`pos`)**, **Payment link (`link`)**, **ATM
+deposit (`atm`)**. The app offers only **Cash, Fawran, Bank transfer** for now.
+- Implement behind a single constant (e.g. `kEnabledSettleMethods` /
+  `kEnabledSplitMethods`) so the three are re-enabled by flipping one flag when the
+  user confirms — no logic rewrite.
+- The backend still **adds** `link` and keeps `pos`/`atm`; gating is UI-side only.
+  Existing data with `pos`/etc. legs still **displays** for verification — we gate
+  *selection/entry*, not *display*.
+- This is a temporary gate, not a permanent removal.
 
 **Non-goals (YAGNI)**
 - Per-order split editing inside a **bulk** submit (bulk keeps using each order's
@@ -101,10 +117,12 @@ other electronic methods.
 - `payment_method_display` maps in `submit_cod_to_admin` and elsewhere += `'link':'Payment link'`.
 
 **Flutter**
-- Mark-delivered dialog (`lib/widgets/dialogs.dart`): add a `Payment link` split
-  field (`_splitLink`) alongside cash/pos/fawran, and `link` in the single-method
-  picker where pos/fawran appear.
-- Settle screen method labels += `link: 'Payment link'`.
+- Mark-delivered dialog (`lib/widgets/dialogs.dart`): `Payment link` split field
+  (`_splitLink`) and label exist in code, but door split + method picker render only
+  `kEnabledSplitMethods` (so `pos`/`link`/`atm` are hidden until confirmed —
+  temporary gate per §3). Flipping the flag re-enables them.
+- Settle screen method labels include `link: 'Payment link'` (rendered only for
+  enabled methods, or for legs already present on existing data, for display).
 
 ## 5. API contract changes (Django)
 
@@ -144,13 +162,39 @@ recompute. Keep `total_pending_cod` (= cash in hand) as-is.
   legs) and `electronic_totals` to the response. `submitted_amount` stays for
   back-compat but the app shows `cash_submitted`.
 
-### 5d. Office / settlement record
-- The `DriverTransaction` `cod_deposit` already links `delivery_ids`; ensure the
-  settlement/transaction detail can enumerate each task's electronic legs (from
-  `task.payment_split` / `payment_method` + `cod_reference`). Surface them in the
-  office COD settlement statement (`workforce` settlement/ledger view) so cash +
-  electronic read as one statement. *(Exact office-UI touch point to confirm in the
-  plan — see Open questions.)*
+### 5e. Verify-at-submit for 0-cash (fully-electronic) orders (user decision)
+Today a 0-cash order (`task_cash_leg == 0`) is skipped by `submit_cod_to_admin`
+(`if task_cash_leg <= 0: continue`) and never gets `cod_settled`, so it lingers on
+pending forever. New behavior: when the driver confirms a hand-in, the electronic
+legs of the included 0-cash orders are **marked verified/settled** and drop off
+pending.
+- Mechanism: pass these task ids explicitly (e.g. `verify_ids` alongside
+  `delivery_ids`) to a backend path that marks them `cod_settled=True`
+  (+ `cod_settled_at`) **without** moving cash (no `cod_deposit` amount for them) —
+  they are recorded as verified electronic, not a cash deposit. Keep it inside the
+  same lock/atomic block.
+- The `cod_deposit` description / linked `delivery_ids` records both the cash orders
+  and the verified-electronic orders so the statement is complete.
+- **Risk:** this changes settle state for orders that never moved cash. Must not
+  create or destroy any cash liability (`live_cod_in_hand` unchanged for these,
+  since their cash leg is already 0). Needs dedicated tests (idempotency,
+  concurrent submit, and that `live_cod_in_hand` is untouched).
+
+### 5d. Combined statement — BOTH app and office (user decision)
+The `DriverTransaction` `cod_deposit` already links `delivery_ids`; enumerate each
+settled task's electronic legs (from `task.payment_split` / `payment_method` +
+`cod_reference`) and show the combined statement in **both** places:
+
+- **Driver app:** the COD deposit's **transaction detail**
+  (`lib/screens/transaction_detail_screen.dart`) and the post-submit **settlement
+  slip** (§6) show cash handed in + electronic-by-method for the orders in that
+  hand-in.
+- **Office page:** `workforce/views.py::cod_ledger` (line ~19124) and
+  `cod_settlement_report` (line ~18534) + their templates
+  (`workforce/templates/workforce/cod_ledger.html`) gain an electronic-legs
+  breakdown column/section per hand-in, so the office statement shows cash +
+  Fawran/card/link/bank/ATM as one report. Driver-detail `cod_ledger_rows`
+  (line ~11088) shown on `driver_detail.html` likewise.
 
 ## 6. Flutter app changes
 
@@ -166,10 +210,13 @@ recompute. Keep `total_pending_cod` (= cash in hand) as-is.
     amount).
   - Submit button amount = Σ cash legs (already the case; now backed by
     `cash_amount`).
-  - **Split editor** (single selected order): a sheet to enter cash/pos/fawran/link,
-    validated to sum to the collected amount; sends `payment_split`.
-  - After submit: a **settlement slip** dialog/screen (cash handed in, electronic
-    verified per method, txn code, date/time, order count) — optionally shareable.
+  - Method chips / **split editor**: offer only the **enabled** methods
+    (`kEnabledSettleMethods = {cash, fawran, bank}` for now; `pos`/`link`/`atm`
+    gated off per §3). The split editor (single selected order) enters only enabled
+    methods, validated to sum to the collected amount; sends `payment_split`.
+  - After submit: a **settlement slip** screen (cash handed in, electronic verified
+    per method, txn code, date/time, order count) with a **Share/Export PDF** action
+    (`printing`/`pdf` + `share_plus`, or platform share of a rendered image).
 - **Providers** (`lib/state/cod_reconcile_provider.dart`): carry `paymentSplit` for
   single submit; expose electronic totals; keep `submittedAmount` = cash submitted.
 - **Services**: `api_service.dart` (interface), `ezzy_api_service.dart`,
@@ -190,12 +237,18 @@ recompute. Keep `total_pending_cod` (= cash in hand) as-is.
 - Bulk submit response `cash_submitted` == Σ cash legs (not Σ full).
 - `link` counts as electronic: a `{cash:0, link:500}` order → 0 cash in hand, not
   listed for hand-in, listed under electronic.
+- **Verify-at-submit (§5e):** confirming a hand-in that includes a 0-cash order marks
+  it `cod_settled` with **no cash movement**; `live_cod_in_hand` unchanged; repeat
+  confirm is a no-op; concurrent submit safe.
 - Existing `test_handin_counts_only_the_cash_part_of_each_job` still passes.
 
 **Flutter (widget/unit)**
 - `CodPendingTask.fromJson` parses `cash_amount`/`legs`.
 - Settle screen: Submit amount = Σ cash legs; electronic card shows legs and is not
   added to the total; split editor validates sum; slip renders after submit.
+- **Method gating:** only `cash/fawran/bank` chips render; `pos/link/atm` hidden.
+  Flipping `kEnabledSettleMethods` reveals them (guard test both states).
+- **Slip share:** PDF/share action produces a file without crashing (smoke test).
 - Mock service drives a split order end-to-end.
 
 ## 8. Affected files
@@ -206,8 +259,11 @@ recompute. Keep `total_pending_cod` (= cash in hand) as-is.
 - `ezzy_api/views.py` (`driver_cod_pending`, `driver_cod_submit`,
   `driver_cod_submit_bulk`, door-split parse)
 - `driver_api/views_work.py` (optional: electronic legs on cash summary)
-- `workforce/...` settlement/ledger view/template (office statement) — TBD in plan
-- tests under `driver_api/` / `ezzy_api/`
+- `workforce/views.py` (`cod_ledger` ~19124, `cod_settlement_report` ~18534,
+  driver-detail `cod_ledger_rows` ~11088) + `workforce/templates/workforce/cod_ledger.html`,
+  `driver_detail.html` (office combined statement)
+- `lib/screens/transaction_detail_screen.dart` (app side of the combined statement)
+- tests under `driver_api/` / `ezzy_api/` / `workforce/`
 
 **Flutter (`EzzyDriverApp`)**
 - `lib/models/cod_pending.dart`, `lib/models/cod_submit_result.dart`
@@ -215,7 +271,10 @@ recompute. Keep `total_pending_cod` (= cash in hand) as-is.
 - `lib/state/cod_reconcile_provider.dart`
 - `lib/services/{api_service,ezzy_api_service,rest_api_service,mock_api_service,hybrid_api_service}.dart`
 - `lib/services/offline_queue.dart`
-- `lib/widgets/dialogs.dart` (link split field)
+- `lib/widgets/dialogs.dart` (link split field, gated)
+- new `lib/screens/cod_slip_screen.dart` (or widget) + PDF/share deps in
+  `pubspec.yaml` (`pdf`/`printing` + `share_plus`)
+- a gating constant file (e.g. `lib/config/settle_methods.dart`)
 - `docs/CHANGELOG.md`
 
 ## 9. Risks & rollout
@@ -226,15 +285,25 @@ recompute. Keep `total_pending_cod` (= cash in hand) as-is.
 - **Money correctness:** we do **not** change the deposit math; we expose and label
   it. The split-at-settle path writes `payment_split` only inside the existing lock
   and validates the sum, so it cannot create phantom cash in hand.
+- **Verify-at-submit (§5e):** the one behavior change. Guard it so it only flips
+  `cod_settled` on 0-cash orders and never moves cash; cover with idempotency and
+  concurrency tests, and confirm `live_cod_in_hand` is unaffected.
+- **Temporary gate:** `pos`/`link`/`atm` are UI-gated, not removed; one flag flip
+  re-enables. Fawran remains the only enabled electronic method meanwhile.
 - **Deploy order:** backend first (additive), then app.
 
 ## 10. Open questions for review
 
-1. **Office statement UI:** which exact view is "the list of cod settlement" you
-   want the combined statement on — the driver app's settlement/transaction detail,
-   the office `cod_ledger` / settlement page, or both? (Affects §5d scope.)
-2. **Fully-electronic orders** (0 cash) currently never get `cod_settled`. Should
-   confirming the slip also mark their electronic legs "verified/closed", or leave
-   that to the office? (Could leave as-is for now.)
-3. **Settlement slip:** in-app view only, or also shareable (PDF/share sheet)?
-4. **`LEG_ORDER` placement of `link`** — any preferred ordering for reports?
+1. ~~Office statement UI~~ — **RESOLVED: both** app transaction detail + slip AND
+   office `cod_ledger`/`cod_settlement_report` + driver detail. See §5d.
+2. ~~Fully-electronic orders~~ — **RESOLVED: mark verified at submit.** See §5e.
+3. ~~Settlement slip shareable?~~ — **RESOLVED: yes, PDF/share.** See §3 / §6.
+4. **`LEG_ORDER` placement of `link`** — proposed
+   `('cash','fawran','link','pos','bank','atm')` unless you prefer otherwise.
+
+### Note on sequencing
+The app **method gating** (§3) hides `pos`/`link`/`atm` from *new* selection now,
+while §5e "verify at submit" and the electronic-legs verification UI must still
+handle `pos`/`link`/`atm` legs that already exist on collected orders. The two are
+consistent: we gate *entry of new* electronic splits in-app, but still *display and
+verify* existing electronic legs. `fawran` stays fully enabled throughout.
