@@ -5,6 +5,12 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- feat(cod): a COD hand-in opens as one statement on the transaction page: cash orders, electronic payments with
+  references, adjustment and total. "Share slip" there and on Settle COD makes a PDF without customer names or phones
+  (new packages `pdf` and `printing`). Settle COD asks before a saved split is removed and no longer says "All COD
+  settled" while cash or a door refund is open (commits `957f677`, `3a54218`). Not tried on a device yet.
+- backend(cod): when the office adds or removes an order on a hand-in, only the cash part is counted, and a refund booked
+  after the hand-in no longer lowers it (backend repo, commits `f7ef1b0f`, `8c923985`).
 - feat(cod): the delivery dialog offers only Cash and Fawran, also when the customer pays two ways; an entry already
   saved as Card keeps its value, and payment link is ready but hidden (commit `750a6ef`).
 - feat(cod): the Settle COD screen shows the cash to hand in and the electronic payments together, can split one
