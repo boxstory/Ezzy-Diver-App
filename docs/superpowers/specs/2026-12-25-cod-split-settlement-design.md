@@ -124,6 +124,21 @@ other electronic methods.
 - Settle screen method labels include `link: 'Payment link'` (rendered only for
   enabled methods, or for legs already present on existing data, for display).
 
+### 4b. Full ledger and books wiring (user decision after Task A1)
+
+Task A1 showed that `WalletService.ELECTRONIC_METHODS` is not the only classifier:
+several others fall through to **cash** for an unknown method. The user chose to
+wire `link` fully now rather than defer it.
+
+- **Ledger:** new `DriverTransaction.cod_link_after` column (a real schema
+  migration, so §9's "choices-only" no longer holds). Link is swept to 0 by a
+  deposit like Fawran/POS and never adds to running cash.
+- **Books:** `books/accounts.py` keeps its own electronic list; `link` joins it.
+- **Everything else:** `DeliveryTask` choices, the driver API, office views,
+  templates and exports recognise and label it.
+- **Invariant:** for link collections, ledger cash must equal `live_cod_in_hand`.
+- The in-app gate (§3) is unchanged: drivers still cannot pick `link`.
+
 ## 5. API contract changes (Django)
 
 ### 5a. `GET driver/cod/pending/` (ezzy_api) — enrich each task

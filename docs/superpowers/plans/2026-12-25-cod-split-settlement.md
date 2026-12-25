@@ -71,6 +71,41 @@ def test_split_cash_leg_with_link():
 
 ---
 
+### Task A1b: Carry `link` through the running COD ledger (user decision: "Fully wire link now")
+
+**Files:**
+- Modify: `fleet/models.py` (`cod_link_after`, `cod_after_total`) + new schema migration
+- Modify: `fleet/wallet_service.py` (`recalculate_cod_balances`, `ledger_cod_balances`, `_collection_method_counts`, `collection_row_legs`, `deposit_method_breakdown`)
+- Test: `fleet/tests_wallet_link_ledger.py`
+
+**Interfaces:**
+- Produces: `DriverTransaction.cod_link_after` (Decimal, default 0); `link` and `link_orders` keys on `ledger_cod_balances()` and `deposit_method_breakdown()`; a `link` key from `collection_row_legs()`.
+
+- [ ] **Step 1: Write failing tests** — link-only 500 collection: `cod_link_after == 500`, `cod_cash_after == 0`, ledger cash equals `live_cod_in_hand`; `{cash:300, link:200}`: cash 300, link 200, total 500; a deposit sweeps link to 0 and takes only 300 cash; `deposit_method_breakdown` reports `link == 200`, `link_orders == 1`, total 500; second `recalculate_cod_balances` returns 0; a fee paid by link never enters cash; a ledger with no link rows is unchanged.
+- [ ] **Step 2: Run tests, verify fail.**
+- [ ] **Step 3: Add the column and migration; handle link at every place the five functions name fawran/pos.**
+- [ ] **Step 4: Run the new tests and every existing fleet/driver_api/workforce COD test module, verify PASS.**
+- [ ] **Step 5: Commit** — `feat(cod): carry payment link through the running COD ledger`
+
+---
+
+### Task A1c: Recognise `link` in every other method list
+
+**Files:**
+- Modify: `books/accounts.py`, `delivery/models.py` (+ choices migration), `driver_api/payments.py`, `driver_api/report.py`, `driver_api/views_work.py`, `fleet/views.py`, `workforce/views.py`, and the templates/JS that label or total collection methods
+- Test: `books`/`driver_api`/`workforce` test modules, per repo layout
+
+**Interfaces:**
+- Produces: `link` classified as electronic in books; accepted by the driver API; labelled `Payment link` on screen; shown in office and PWA totals; `link` row on `GET driver/cash`.
+
+- [ ] **Step 1: Audit every `'fawran'` occurrence in non-migration code; record each as "change" or "leave, because".** Payout/salary/expense method lists (money Ezzy pays out) are left alone.
+- [ ] **Step 2: Write failing tests** — books sends a link collection to electronic clearing, not cash with drivers; `payments.py` accepts `link` single and split; `GET driver/cash` totals include link; office ledger/report totals include link.
+- [ ] **Step 3: Implement. Driver-facing pickers must not offer `link` yet (the temporary gate).**
+- [ ] **Step 4: Run tests, verify PASS.**
+- [ ] **Step 5: Commit** — `feat(cod): recognise payment link across books, driver API and office`
+
+---
+
 ### Task A2: Electronic-legs helper + enrich `GET driver/cod/pending/`
 
 **Files:**
