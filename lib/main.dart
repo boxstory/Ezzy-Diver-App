@@ -69,7 +69,7 @@ class EzzyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final themeMode = context.watch<ThemeProvider>().mode;
     return MaterialApp(
-      title: 'EZZY Delivery',
+      title: 'EZZYGO Delivery',
       debugShowCheckedModeBanner: false,
       theme: ezzyTheme,
       darkTheme: ezzyDarkTheme,

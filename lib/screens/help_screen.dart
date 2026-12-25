@@ -108,7 +108,7 @@ class HelpScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           const Center(
-            child: Text('EZZY Delivery Driver App v1.0.0',
+            child: Text('EZZYGO Delivery Driver App v1.0.0',
                 style: TextStyle(fontSize: 12, color: EzzyColors.grey400)),
           ),
           const SizedBox(height: 24),

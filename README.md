@@ -1,4 +1,4 @@
-# EZZY Delivery: Flutter driver app
+# EZZYGO Delivery: Flutter driver app
 
 Driver app with login, Assigned / Completed / Report tabs, start, deliver (photo proof), fail (with a reason), postpone, tap-to-call and maps.
 

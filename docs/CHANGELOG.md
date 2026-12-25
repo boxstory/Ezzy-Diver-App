@@ -4,6 +4,16 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-25
+- brand: renamed "EZZY Delivery" → "EZZYGO Delivery" and added the new logo/app icon. New brand art
+  `assets/images/ezzygo_logo.png` (yellow circle + shopping-bag wordmark) wired into `EzzyLogo`
+  (was a placeholder "E"); regenerated all Android mipmap, iOS AppIcon, and web/favicon icons from it.
+  Display name updated in `AndroidManifest.xml` (`android:label`), iOS `Info.plist` (`CFBundleDisplayName`),
+  `web/manifest.json`, `web/index.html`, and all in-app strings (splash, login, home, profile, help, about,
+  scan, tasks, on-duty notification). Package id `com.ezzydelivery.driver`, the Dart package name
+  `ezzy_delivery`, and `ezzydelivery.qa` backend URLs were deliberately left unchanged (signing / updater /
+  live API identity).
+
 ## 2026-12-24
 - build: release signing. `android/app/build.gradle.kts` now reads `android/key.properties`
   (git-ignored) and signs release builds with a real keystore (`android/app/ezzy-release-key.jks`,

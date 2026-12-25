@@ -284,7 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 24),
         const Center(
-          child: Text('EZZY Delivery Driver v${AppConfig.version}',
+          child: Text('EZZYGO Delivery Driver v${AppConfig.version}',
               style: TextStyle(fontSize: 12, color: EzzyColors.grey400)),
         ),
         const SizedBox(height: 24),

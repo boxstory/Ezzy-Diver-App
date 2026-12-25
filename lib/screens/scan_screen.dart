@@ -313,7 +313,7 @@ class _CameraScanPageState extends State<_CameraScanPage> {
                     const SizedBox(height: 12),
                     Text(
                         error.errorCode == MobileScannerErrorCode.permissionDenied
-                            ? 'Allow the camera for EZZY Delivery in your phone settings to scan.'
+                            ? 'Allow the camera for EZZYGO Delivery in your phone settings to scan.'
                             : 'The camera is not available. Type the order number instead.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: EzzyColors.grey600)),

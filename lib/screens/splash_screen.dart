@@ -32,7 +32,7 @@ class EzzySplash extends StatelessWidget {
                   const EzzyLogo(size: 88),
                   const SizedBox(height: 20),
                   Text(
-                    'EZZY Delivery',
+                    'EZZYGO Delivery',
                     style: Theme.of(context)
                         .textTheme
                         .headlineMedium

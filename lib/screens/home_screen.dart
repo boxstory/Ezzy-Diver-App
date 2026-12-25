@@ -50,7 +50,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Icon(Icons.local_shipping, color: EzzyColors.gold),
           SizedBox(width: 8),
           Flexible(
-              child: Text('EZZY Delivery',
+              child: Text('EZZYGO Delivery',
                   overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.bold))),
         ]),
         actions: const [NotificationBell(), SizedBox(width: 4)],

@@ -1,11 +1,11 @@
 {
-    "name": "ezzy_delivery",
-    "short_name": "ezzy_delivery",
+    "name": "EZZYGO Delivery",
+    "short_name": "EZZYGO",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFD60A",
+    "theme_color": "#FFD60A",
+    "description": "EZZYGO Delivery driver app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

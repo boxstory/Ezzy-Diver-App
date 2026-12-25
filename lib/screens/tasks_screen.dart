@@ -244,7 +244,7 @@ class _Footer extends StatelessWidget {
         child: Column(children: [
           EzzyLogo(size: 32),
           SizedBox(height: 6),
-          Text('EZZY Delivery | WAY WISHES REACH YOU',
+          Text('EZZYGO Delivery | WAY WISHES REACH YOU',
               style: TextStyle(fontSize: 11, color: EzzyColors.grey400)),
         ]),
       );

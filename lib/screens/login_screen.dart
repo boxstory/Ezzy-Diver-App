@@ -76,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(children: [
                 const EzzyLogo(size: 80),
                 const SizedBox(height: 16),
-                Text('EZZY Delivery',
+                Text('EZZYGO Delivery',
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: Colors.white)),
                 const SizedBox(height: 4),
                 const Text('WAY WISHES REACH YOU',

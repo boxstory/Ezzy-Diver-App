@@ -13,7 +13,7 @@
          the system installer (the ota_update plugin supplies its own FileProvider). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application
-        android:label="ezzy_delivery"
+        android:label="EZZYGO Delivery"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"

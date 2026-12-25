@@ -22,7 +22,7 @@ void main() {
   testWidgets('EzzySplash shows the brand logo and name', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: EzzySplash()));
     expect(find.byType(EzzyLogo), findsOneWidget);
-    expect(find.text('EZZY Delivery'), findsOneWidget);
+    expect(find.text('EZZYGO Delivery'), findsOneWidget);
   });
 
   testWidgets('app restore state shows the branded splash, not a bare spinner',

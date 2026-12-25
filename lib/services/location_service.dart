@@ -26,7 +26,7 @@ class LocationService {
           accuracy: LocationAccuracy.high,
           distanceFilter: 50,
           foregroundNotificationConfig: const ForegroundNotificationConfig(
-            notificationTitle: 'EZZY Delivery: on duty',
+            notificationTitle: 'EZZYGO Delivery: on duty',
             notificationText: 'Sharing your location with the office. Go off duty to stop.',
             notificationChannelName: 'On-duty location',
             notificationIcon: AndroidResource(name: 'ic_stat_ezzy', defType: 'drawable'),
