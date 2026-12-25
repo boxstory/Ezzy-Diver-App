@@ -65,6 +65,18 @@ String sumMoney(Iterable<String> amounts) {
   return '$sign${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
 }
 
+/// [a] less [b], as exact as [sumMoney]. `subtractMoney('300.00', '350.50')` -> '-50.50'.
+String subtractMoney(String a, String b) {
+  final s = b.trim();
+  return sumMoney([a, s.startsWith('-') ? s.substring(1) : '-$s']);
+}
+
+/// True for an amount of at least one dirham (0.01).
+bool aboveZero(String amount) {
+  final sum = sumMoney([amount]);
+  return sum != '0.00' && !sum.startsWith('-');
+}
+
 int jint(Object? v, [int fallback = 0]) {
   if (v is int) return v;
   if (v is num) return v.toInt();

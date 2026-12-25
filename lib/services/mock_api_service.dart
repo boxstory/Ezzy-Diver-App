@@ -18,6 +18,15 @@ import 'api_service.dart';
 
 /// In-memory backend for demos and tests. Used when API_BASE_URL is not set.
 class MockApiService implements ApiService {
+  /// Without [cashPending] the driver holds no cash: only the electronic payments
+  /// settled at the door are left to confirm.
+  MockApiService({bool cashPending = true}) {
+    if (cashPending) return;
+    final open = {for (final t in _pendingCod) t['task_id']};
+    _pendingCod.clear();
+    _electronicItems.removeWhere((item) => open.contains(item['task_id']));
+  }
+
   @override
   void Function(String? message)? onUnauthorized;
 
@@ -330,7 +339,7 @@ class MockApiService implements ApiService {
       'task_id': 7, 'task_number': 'T7', 'order_number': 'ORD-007',
       'customer_name': 'Michael Davis', 'cod_collected_amount': '120.00',
       'cod_collected_at': '2026-12-20T08:10:00Z',
-      'payment_method': 'split', 'cash_amount': '100.00',
+      'payment_method': 'split', 'cash_amount': '100.00', 'collected_total': '120.00',
       'needs_handin': true,
       'legs': [
         {'method': 'pos', 'amount': '20.00', 'reference': ''},
@@ -340,7 +349,7 @@ class MockApiService implements ApiService {
       'task_id': 9, 'task_number': 'T9', 'order_number': 'ORD-009',
       'customer_name': 'Sara Hassan', 'cod_collected_amount': '200.50',
       'cod_collected_at': '2026-12-20T09:25:00Z',
-      'payment_method': 'cash', 'cash_amount': '200.50', 'legs': [],
+      'payment_method': 'cash', 'cash_amount': '200.50', 'collected_total': '200.50', 'legs': [],
       'needs_handin': true,
     },
   ];
@@ -408,6 +417,7 @@ class MockApiService implements ApiService {
     return CodPending.fromJson({
       'count': _pendingCod.length,
       'total_pending_cod': _totalPendingCod(),
+      'door_refunds': '0.00',
       'tasks': List.of(_pendingCod),
       'electronic_items': List.of(_electronicItems),
       'electronic_totals': _electronicTotals(),

@@ -230,7 +230,7 @@ class HybridApiService implements ApiService {
       return pending.cashOnly({
         // A cash job refunded in full holds 0.00 but stays open until handed in.
         for (final t in pending.tasks)
-          if (t.needsHandin ?? _aboveZero(t.cashAmount!)) t.taskId: t.cashAmount!,
+          if (t.needsHandin ?? aboveZero(t.cashAmount!)) t.taskId: t.cashAmount!,
       });
     }
     // An older server: ask the orders API what cash each job still holds.
@@ -240,11 +240,6 @@ class HybridApiService implements ApiService {
     } on ApiException catch (_) {
       return pending;
     }
-  }
-
-  static bool _aboveZero(String amount) {
-    final sum = sumMoney([amount]);
-    return sum != '0.00' && !sum.startsWith('-');
   }
 
   @override

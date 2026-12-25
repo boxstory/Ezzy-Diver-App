@@ -15,12 +15,17 @@ class CodPending {
   /// The totals of [electronicItems] by method; a card leg is under 'card'.
   final Map<String, String> electronicTotals;
 
+  /// Refunds the driver paid at the door, which the server takes off the next
+  /// hand-in whatever is in it. Signed; null from an older backend.
+  final String? doorRefunds;
+
   const CodPending({
     this.count = 0,
     this.totalPendingCod = '0',
     this.tasks = const [],
     this.electronicItems = const [],
     this.electronicTotals = const {},
+    this.doorRefunds,
   });
 
   /// The same list with only the cash to hand in for each job. An order paid part
@@ -36,6 +41,7 @@ class CodPending {
       tasks: cash,
       electronicItems: electronicItems,
       electronicTotals: electronicTotals,
+      doorRefunds: doorRefunds,
     );
   }
 
@@ -48,6 +54,7 @@ class CodPending {
             .toList(),
         electronicItems: CodElectronicItem.listFromJson(j['electronic_items']),
         electronicTotals: jmoneyMap(j['electronic_totals']),
+        doorRefunds: jmoneyOrNull(j['door_refunds']),
       );
 }
 
@@ -114,6 +121,10 @@ class CodPendingTask {
   /// The cash still to hand in for this job; null from an older backend.
   final String? cashAmount;
 
+  /// Everything taken at the door (COD and delivery fee): what a split must add up
+  /// to. Null from an older backend.
+  final String? collectedTotal;
+
   /// True when the job had a cash part before refunds, so it must be handed in
   /// even at 0.00; null when the server did not say.
   final bool? needsHandin;
@@ -130,6 +141,7 @@ class CodPendingTask {
     this.codCollectedAmount = '0',
     this.codCollectedAt,
     this.cashAmount,
+    this.collectedTotal,
     this.needsHandin,
     this.paymentMethod,
     this.legs = const [],
@@ -143,6 +155,7 @@ class CodPendingTask {
         codCollectedAmount: amount,
         codCollectedAt: codCollectedAt,
         cashAmount: cashAmount,
+        collectedTotal: collectedTotal,
         needsHandin: needsHandin,
         paymentMethod: paymentMethod,
         legs: legs,
@@ -156,6 +169,7 @@ class CodPendingTask {
         codCollectedAmount: jmoney(j['cod_collected_amount']),
         codCollectedAt: jdate(j['cod_collected_at']),
         cashAmount: jmoneyOrNull(j['cash_amount']),
+        collectedTotal: jmoneyOrNull(j['collected_total']),
         needsHandin: switch (j['needs_handin']) { final bool b => b, _ => null },
         paymentMethod: jstrOrNull(j['payment_method']),
         legs: CodLeg.listFromJson(j['legs']),
