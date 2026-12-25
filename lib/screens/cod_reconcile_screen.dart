@@ -114,8 +114,22 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
   static String? _owedToDriver(String amount) =>
       amount.startsWith('-') ? amount.substring(1) : null;
 
-  static String _refundsLine(CodReconcileProvider p) =>
-      'Less refunds you paid at the door ${qar(p.doorRefunds)}';
+  /// Negative refunds are ones the office cancelled after a hand-in took them off.
+  static String _refundsLine(CodReconcileProvider p) => p.doorRefunds.startsWith('-')
+      ? 'Plus door refunds cancelled by the office ${qar(p.doorRefunds.substring(1))}'
+      : 'Less refunds you paid at the door ${qar(p.doorRefunds)}';
+
+  /// Why the server would refuse a confirmation now. There is no order to submit,
+  /// so only the office can clear it.
+  static String _confirmBlock(CodReconcileProvider p) {
+    final refunds = p.doorRefunds;
+    final why = refunds.startsWith('-')
+        ? 'door refunds cancelled by the office (${qar(refunds.substring(1))}) are still open'
+        : refunds != '0.00'
+            ? 'refunds you paid at the door (${qar(refunds)}) are still open'
+            : 'you still hold ${qar(p.cashInHand)} in cash';
+    return 'You cannot confirm yet: $why. Contact the office.';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -130,10 +144,12 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
             icon: Icons.send,
             label: p.selected.isEmpty
                 ? 'Select orders to submit'
-                : _owedToDriver(p.amountDue) != null
-                    ? 'Submit'
-                    : 'Submit ${qar(p.amountDue)}',
-            onPressed: p.selected.isEmpty ? null : _submit,
+                : p.needsAllCash
+                    ? 'Tick all cash orders first'
+                    : _owedToDriver(p.amountDue) != null
+                        ? 'Submit'
+                        : 'Submit ${qar(p.amountDue)}',
+            onPressed: p.selected.isEmpty || p.needsAllCash ? null : _submit,
           ),
         _ when p.canConfirm => _bottomButton(
             p,
@@ -152,19 +168,25 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                   text: p.error,
                   action: FilledButton(onPressed: p.load, child: const Text('Retry')),
                 )
-              : p.tasks.isEmpty && !p.canConfirm
+              : p.tasks.isEmpty && !p.onlyElectronic
                   ? const FleetEmpty(
                       icon: Icons.verified,
                       title: 'All COD settled',
                       text: 'You have no collected cash pending settlement.',
                     )
                   : RefreshIndicator(
-                      onRefresh: p.load,
+                      onRefresh: () async {
+                        if (!p.isBusy) await p.load();
+                      },
                       child: ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
                           if (p.tasks.isNotEmpty) ..._cashCards(p),
                           if (p.electronicItems.isNotEmpty) _ElectronicCard(p),
+                          if (p.onlyElectronic && !p.canConfirm) ...[
+                            const SizedBox(height: 12),
+                            Text(_confirmBlock(p), style: _noteStyle(context)),
+                          ],
                           if (p.tasks.isNotEmpty) ...[
                             const SizedBox(height: 16),
                             _methodCard(),
@@ -175,6 +197,9 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                     ),
     );
   }
+
+  static TextStyle _noteStyle(BuildContext context) =>
+      TextStyle(color: context.ez.textStrong, fontSize: 13, fontWeight: FontWeight.w600);
 
   Widget _bottomButton(CodReconcileProvider p,
           {required IconData icon, required String label, VoidCallback? onPressed}) =>
@@ -215,14 +240,22 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                 style: TextStyle(color: ez.textMuted, fontSize: 13)),
           ),
           TextButton(
-            onPressed: all ? p.clearSelection : p.selectAll,
+            onPressed: p.isBusy
+                ? null
+                : all
+                    ? p.clearSelection
+                    : p.selectAll,
             child: Text(all ? 'Clear' : 'Select all'),
           ),
         ],
       ),
       if (p.doorRefunds != '0.00')
-        Text(_refundsLine(p),
-            style: TextStyle(color: ez.textStrong, fontSize: 13, fontWeight: FontWeight.w600)),
+        Text(_refundsLine(p), style: _noteStyle(context)),
+      if (p.selected.isNotEmpty && p.needsAllCash)
+        Text(
+            'Your refunds are more than the cash you ticked. '
+            'Hand in all your cash orders together.',
+            style: _noteStyle(context)),
       const SizedBox(height: 4),
       FleetCard(
         title: 'Orders with cash to hand in',
@@ -253,7 +286,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
       dense: true,
       controlAffinity: ListTileControlAffinity.leading,
       value: p.selected.contains(t.taskId),
-      onChanged: (_) => p.toggle(t.taskId),
+      onChanged: p.isBusy ? null : (_) => p.toggle(t.taskId),
       // Side by side when they fit; large text puts the amount under the name.
       title: SizedBox(
         width: double.infinity,

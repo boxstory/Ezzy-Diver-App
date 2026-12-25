@@ -18,9 +18,12 @@ import 'api_service.dart';
 
 /// In-memory backend for demos and tests. Used when API_BASE_URL is not set.
 class MockApiService implements ApiService {
-  /// Without [cashPending] the driver holds no cash: only the electronic payments
-  /// settled at the door are left to confirm.
-  MockApiService({bool cashPending = true}) {
+  /// Without [cashPending] the driver has no cash order: only the electronic payments
+  /// settled at the door are left to confirm. [doorRefunds] are open refunds the next
+  /// hand-in takes off; [feeCash] is cash held for a job that is not on the list.
+  MockApiService({bool cashPending = true, String doorRefunds = '0.00', String feeCash = '0.00'})
+      : _doorRefunds = doorRefunds,
+        _feeCash = feeCash {
     if (cashPending) return;
     final open = {for (final t in _pendingCod) t['task_id']};
     _pendingCod.clear();
@@ -399,8 +402,22 @@ class MockApiService implements ApiService {
 
   static const _hubFlow = ['assigned', 'accepted', 'in_progress', 'arrived', 'collected', 'at_hub'];
 
+  String _doorRefunds;
+  final String _feeCash;
+
   /// Cash still held: the card part of a job is not the driver's to hand in.
-  String _totalPendingCod() => sumMoney(_pendingCod.map((t) => t['cash_amount'] as String));
+  String _totalPendingCod() {
+    final held = sumMoney([_feeCash, ..._pendingCod.map((t) => t['cash_amount'] as String)]);
+    final net = subtractMoney(held, _doorRefunds);
+    return aboveZero(net) ? net : '0.00';
+  }
+
+  /// What a hand-in of [cash] deposits. It closes the open refunds.
+  String _deposit(String cash) {
+    final net = subtractMoney(cash, _doorRefunds);
+    _doorRefunds = '0.00';
+    return net;
+  }
 
   Map<String, String> _electronicTotals() => {
         for (final key in const ['fawran', 'link', 'card', 'bank', 'atm'])
@@ -417,7 +434,7 @@ class MockApiService implements ApiService {
     return CodPending.fromJson({
       'count': _pendingCod.length,
       'total_pending_cod': _totalPendingCod(),
-      'door_refunds': '0.00',
+      'door_refunds': _doorRefunds,
       'tasks': List.of(_pendingCod),
       'electronic_items': List.of(_electronicItems),
       'electronic_totals': _electronicTotals(),
@@ -447,7 +464,7 @@ class MockApiService implements ApiService {
     final totals = _electronicTotals();
     _electronicItems.clear();
     return CodSubmitResult.single({
-      'cash_submitted': cash,
+      'cash_submitted': _deposit(cash),
       'legs': legs,
       'electronic_totals': totals,
       'transaction_code': 'TXN-COD-$taskId',
@@ -474,7 +491,9 @@ class MockApiService implements ApiService {
     return CodSubmitResult.bulk({
       'transaction_code': 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}',
       'submitted_amount': sumMoney(settled.map((t) => t['cod_collected_amount'] as String)),
-      'cash_submitted': sumMoney(settled.map((t) => t['cash_amount'] as String)),
+      'cash_submitted': settled.isEmpty
+          ? '0.00'
+          : _deposit(sumMoney(settled.map((t) => t['cash_amount'] as String))),
       'electronic_totals': totals,
       'payment_method': paymentMethod,
       'cod_in_hand_after': _totalPendingCod(),
@@ -486,8 +505,17 @@ class MockApiService implements ApiService {
   @override
   Future<CodSubmitResult> confirmElectronic({String? notes}) async {
     await _delay(400);
+    if (sumMoney([_doorRefunds]) != '0.00') {
+      throw ApiException(ApiErrorKind.validation,
+          'A refund paid at the door ($_doorRefunds QAR) is still open. '
+          'It is settled with your next cash hand-in.',
+          statusCode: 400);
+    }
     if (_totalPendingCod() != '0.00') {
-      throw const ApiException(ApiErrorKind.validation, 'Hand in your cash first', statusCode: 400);
+      throw ApiException(ApiErrorKind.validation,
+          'You still hold ${_totalPendingCod()} QAR in cash. Submit the cash; '
+          'that also confirms your electronic payments.',
+          statusCode: 400);
     }
     if (_electronicItems.isEmpty) {
       throw const ApiException(ApiErrorKind.validation,

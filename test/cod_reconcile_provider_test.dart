@@ -220,28 +220,47 @@ void main() {
       expect(two.setSplit({'cash': '300.00', 'fawran': '200.00'}), isNotNull);
     });
 
-    test('shows in the electronic payments, without counting the old part twice', () async {
+    test('leaves the electronic payments as the server listed them', () async {
       final p = await loaded(FakeOffice({
-        'tasks': [mixed, codTask(2)],
+        'tasks': [mixed],
         'electronic_items': [
-          codPaid(9, {'fawran': '75.00'}),
           codPaid(1, {'pos': '200.00'}),
         ],
-        'electronic_totals': {'fawran': '75.00', 'card': '200.00'},
+        'electronic_totals': {'card': '200.00'},
       }))
         ..toggle(1);
       p.setSplit({'cash': '250.00', 'fawran': '100.00', 'pos': '150.00'});
-      expect(p.electronicTotals, {'fawran': '175.00', 'card': '150.00'});
-      expect(p.electronicItems, hasLength(2));
-      expect({for (final l in p.electronicItems.last.legs) l.method: l.amount},
-          {'fawran': '100.00', 'pos': '150.00'});
+      expect(p.legsOf(p.tasks.single).map((l) => (l.method, l.amount)),
+          [('fawran', '100.00'), ('pos', '150.00')]);
+      expect(p.electronicTotals, {'card': '200.00'});
+      expect(p.electronicItems.single.legs.single.amount, '200.00');
+    });
 
-      p
-        ..toggle(1)
-        ..toggle(2)
-        ..setSplit({'cash': '300.00', 'fawran': '200.00'});
-      expect(p.electronicTotals, {'fawran': '275.00', 'card': '200.00'});
-      expect(p.electronicItems.map((i) => i.taskId), [9, 1, 2]);
+    test('is not offered with a bank or ATM part, which the server refuses', () async {
+      for (final method in ['bank', 'atm']) {
+        final p = await loaded(FakeOffice({
+          'tasks': [codTask(1, cash: '300.00', legs: {method: '200.00'})],
+        }))
+          ..toggle(1);
+        expect(p.splitTask, isNull, reason: method);
+      }
+    });
+
+    test('must be entered again after no answer', () async {
+      final office = FakeOffice({'tasks': [codTask(1)]}, refusal: _noAnswer);
+      final p = await loaded(office)
+        ..toggle(1);
+      p.setSplit({'cash': '300.00', 'fawran': '200.00'});
+      expect(await p.submitSelected(), isFalse);
+      expect(office.sent, hasLength(1));
+      expect(office.loads, 2);
+      expect(p.split, isNull);
+      expect(p.amountDue, '500.00');
+      expect(p.error, contains('check it before you submit again'));
+      expect(p.error, contains('enter the electronic part again'));
+
+      expect(await p.submitSelected(), isFalse); // no split this time
+      expect(p.error, isNot(contains('electronic part')));
     });
 
     test('stays after a refusal, so the driver can correct it', () async {
@@ -276,18 +295,35 @@ void main() {
       }
     });
 
-    test('is sent once, and keeps what it closed for the slip', () async {
+    test('is sent once, and keeps its transaction code', () async {
       final office = FakeOffice(electronic,
           result: const CodSubmitResult(
-              cashSubmitted: '0.00', electronicTotals: {'fawran': '80.00'}));
+              transactionCode: 'TXN-C', cashSubmitted: '0.00'));
       final p = await loaded(office);
       final answers = await Future.wait([p.confirmElectronic(), p.confirmElectronic()]);
       expect(answers, [true, false]);
       expect(office.sent, hasLength(1));
       expect(p.submittedAmount, '0.00');
-      expect(p.lastElectronicItems.single.taskId, 9);
-      expect(p.lastElectronicTotals, {'fawran': '80.00'});
+      expect(p.lastTransactionCode, 'TXN-C');
       expect(p.electronicItems, isEmpty);
+    });
+
+    test('waits for an open refund, and for cash still held', () async {
+      for (final extra in [
+        {'door_refunds': '50.00'},
+        {'door_refunds': '-50.00'},
+        {'total_pending_cod': '20.00'},
+      ]) {
+        final office = FakeOffice({...electronic, ...extra});
+        final p = await loaded(office);
+        expect(p.canConfirm, isFalse, reason: '$extra');
+        expect(p.onlyElectronic, isTrue, reason: '$extra');
+        expect(await p.confirmElectronic(), isFalse);
+        expect(office.sent, isEmpty);
+      }
+      final p = await loaded(
+          FakeOffice({...electronic, 'door_refunds': '0.00', 'total_pending_cod': '0.00'}));
+      expect(p.canConfirm, isTrue);
     });
 
     test('shows a refusal as sent', () async {
@@ -319,20 +355,98 @@ void main() {
     });
   });
 
-  test('a hand-in keeps the electronic payments it closed, split included', () async {
-    final p = await loaded(FakeOffice({
-      'tasks': [codTask(1), codTask(2)],
-      'electronic_items': [
-        codPaid(9, {'fawran': '75.00'}),
-      ],
-      'electronic_totals': {'fawran': '75.00'},
-    }))
-      ..toggle(1);
-    p.setSplit({'cash': '300.00', 'fawran': '200.00'});
+  test('a hand-in that went through stays so when the reload fails', () async {
+    final office = FakeOffice({'tasks': [codTask(1)]},
+        result: const CodSubmitResult(
+            transactionCode: 'TXN-5', tasksSettled: 1, cashSubmitted: '500.00'));
+    final p = await loaded(office)
+      ..selectAll();
+    expect(p.lastTransactionCode, isNull);
+    office.loadError = _noAnswer;
     expect(await p.submitSelected(), isTrue);
-    expect(p.lastElectronicItems.map((i) => i.taskId), [9, 1]);
-    expect(p.lastElectronicTotals, {'fawran': '275.00'}); // the server sent none
-    expect(p.electronicItems, isEmpty);
+    expect(p.submittedAmount, '500.00');
+    expect(p.lastTransactionCode, 'TXN-5');
+    expect(p.pending, isNull);
+    expect(p.canConfirm, isFalse);
+    expect(await p.submitSelected(), isFalse);
+    expect(office.sent, hasLength(1));
+  });
+
+  group('refunds above the ticked cash', () {
+    test('need every cash order in the hand-in', () async {
+      final office = FakeOffice({
+        'door_refunds': '600.00',
+        'tasks': [codTask(1), codTask(2, cash: '50.00', total: '50.00'), codTask(3, cash: '0.00')],
+      });
+      final p = await loaded(office)
+        ..toggle(1);
+      expect(p.needsAllCash, isTrue);
+      expect(await p.submitSelected(), isFalse);
+      expect(p.error, contains('all your cash orders together'));
+      expect(office.sent, isEmpty);
+      p.toggle(2); // the order at 0.00 holds nothing back
+      expect(p.needsAllCash, isFalse);
+      expect(p.amountDue, '-50.00');
+      expect(await p.submitSelected(), isTrue);
+    });
+
+    test('do not matter while the cash covers them', () async {
+      final p = await loaded(FakeOffice({
+        'door_refunds': '500.00',
+        'tasks': [codTask(1), codTask(2)],
+      }))
+        ..toggle(1);
+      expect(p.amountDue, '0.00');
+      expect(p.needsAllCash, isFalse);
+    });
+  });
+
+  test('the selection stays put while the list loads', () async {
+    final office = _SlowOffice({'tasks': [codTask(1), codTask(2)]});
+    final p = await loaded(office)
+      ..toggle(1);
+    office.gate = Completer();
+    final reload = p.load();
+    p
+      ..toggle(2)
+      ..selectAll();
+    expect(p.selected, {1});
+    p.clearSelection();
+    expect(p.selected, {1});
+    office.gate!.complete();
+    await reload;
+    p.toggle(2);
+    expect(p.selected, {1, 2});
+  });
+
+  test('the answer of an outdated load is ignored', () async {
+    final office = _SlowOffice({'tasks': [codTask(1)]});
+    final p = CodReconcileProvider(office);
+    final slow = office.gate = Completer();
+    final first = p.load();
+    office
+      ..gate = null
+      ..pending = {'tasks': [codTask(2)]};
+    await p.load();
+    expect(p.tasks.single.taskId, 2);
+    office
+      ..pending = {'tasks': [codTask(1)]}
+      ..loadError = null;
+    slow.complete();
+    await first;
+    expect(p.tasks.single.taskId, 2);
+
+    final failing = office.gate = Completer();
+    final late = p.load();
+    office.gate = null;
+    office.pending = {'tasks': [codTask(2)]};
+    await p.load();
+    office.loadError = _noAnswer;
+    failing.complete();
+    await late;
+    expect(p.error, isNull);
+    expect(p.tasks.single.taskId, 2);
+    expect(p.isBusy, isFalse);
   });
 
   test('the demo data agrees with itself', () async {
@@ -344,12 +458,38 @@ void main() {
     expect(p.amountDue, '300.50');
   });
 
+  test('the demo refuses a confirmation while a refund is open or cash is held', () async {
+    for (final (api, why) in [
+      (MockApiService(cashPending: false, doorRefunds: '50.00'), 'refund'),
+      (MockApiService(cashPending: false, feeCash: '20.00'), '20.00'),
+    ]) {
+      final p = CodReconcileProvider(api);
+      await p.load();
+      expect(p.onlyElectronic, isTrue);
+      expect(p.canConfirm, isFalse);
+      await expectLater(api.confirmElectronic(),
+          throwsA(isA<ApiException>().having((e) => e.message, 'message', contains(why))));
+    }
+  });
+
+  test('a demo hand-in takes the refunds off once', () async {
+    final api = MockApiService(doorRefunds: '50.00');
+    final p = CodReconcileProvider(api);
+    await p.load();
+    expect(p.pending!.totalPendingCod, '250.50');
+    p.toggle(9);
+    expect(await p.submitSelected(), isTrue);
+    expect(p.submittedAmount, '150.50');
+    expect(p.doorRefunds, '0.00');
+    expect(p.pending!.totalPendingCod, '100.00');
+  });
+
   test('the demo can start with electronic payments only, and confirms them', () async {
     final p = CodReconcileProvider(MockApiService(cashPending: false));
     await p.load();
     expect(p.tasks, isEmpty);
     expect(await p.confirmElectronic(), isTrue);
-    expect(p.lastElectronicTotals['fawran'], '75.00');
+    expect(p.lastResult!.electronicTotals['fawran'], '75.00');
     expect(p.electronicItems, isEmpty);
   });
 }

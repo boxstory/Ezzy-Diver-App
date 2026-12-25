@@ -8,6 +8,9 @@ import '../services/api_service.dart';
 /// An amount as a driver types it: digits with at most 2 decimals. Blank is none.
 final _typedAmount = RegExp(r'^\d{1,9}(\.\d{1,2})?$');
 
+/// The electronic parts the server accepts in a split.
+const _splitMethods = {'pos', 'fawran', 'link'};
+
 bool isTypedAmount(String text) => text.trim().isEmpty || _typedAmount.hasMatch(text.trim());
 
 /// Why [parts] (method: amount) cannot be the split of [total], in words for the
@@ -37,13 +40,15 @@ class CodReconcileProvider extends ChangeNotifier {
   String? error;
   CodSubmitResult? lastResult;
 
+  /// The last hand-in's transaction; null before the first one.
+  String? get lastTransactionCode => switch (lastResult?.transactionCode) {
+        final code? when code.isNotEmpty => code,
+        _ => null,
+      };
+
   /// Cash handed in by the last submit: what the server deposited, or the amount
   /// shown when it did not say.
   String submittedAmount = '0.00';
-
-  /// The electronic payments the last hand-in closed, kept for its slip.
-  List<CodElectronicItem> lastElectronicItems = const [];
-  Map<String, String> lastElectronicTotals = const {};
 
   Map<String, String>? _split;
 
@@ -89,55 +94,31 @@ class CodReconcileProvider extends ChangeNotifier {
   /// What the server will deposit. Negative: the office pays the driver.
   String get amountDue => subtractMoney(selectedAmount, doorRefunds);
 
-  /// All the electronic payments the next hand-in closes, whatever is ticked.
-  List<CodElectronicItem> get electronicItems => _electronic(_split).items;
+  /// The refunds are more than the ticked cash while another order still holds some.
+  /// The server refuses that: it pays the driver only once all his cash is in.
+  bool get needsAllCash => _needsAllCash(amountDue);
+
+  bool _needsAllCash(String due) =>
+      due.startsWith('-') &&
+      tasks.any((t) => !selected.contains(t.taskId) && aboveZero(cashOf(t)));
+
+  /// All the electronic payments the next hand-in closes, whatever is ticked, as
+  /// the server listed them. A split that is not sent yet is not in here.
+  List<CodElectronicItem> get electronicItems => pending?.electronicItems ?? const [];
 
   /// Their totals by method; card is under 'card'.
-  Map<String, String> get electronicTotals => _electronic(_split).totals;
-
-  /// The server's electronic payments, with [split] in place of what it has for
-  /// the ticked order, so the same money is never listed two ways.
-  ({List<CodElectronicItem> items, Map<String, String> totals}) _electronic(
-      Map<String, String>? split) {
-    final items = pending?.electronicItems ?? const <CodElectronicItem>[];
-    final totals = pending?.electronicTotals ?? const <String, String>{};
-    final task = split == null ? null : _ticked.firstOrNull;
-    if (task == null) return (items: items, totals: totals);
-    final at = items.indexWhere((i) => i.taskId == task.taskId);
-    // Its electronic part went with an earlier hand-in: not part of the next one.
-    if (at < 0 && task.legs.isNotEmpty) return (items: items, totals: totals);
-
-    final legs = _legsOf(task, split);
-    final changed = Map.of(totals);
-    String key(CodLeg l) => l.method == 'pos' ? 'card' : l.method;
-    for (final l in at < 0 ? const <CodLeg>[] : items[at].legs) {
-      changed[key(l)] = subtractMoney(changed[key(l)] ?? '0', l.amount);
-    }
-    for (final l in legs) {
-      changed[key(l)] = sumMoney([changed[key(l)] ?? '0', l.amount]);
-    }
-    final item = CodElectronicItem(
-      taskId: task.taskId,
-      taskNumber: task.taskNumber,
-      orderNumber: task.orderNumber,
-      customerName: task.customerName,
-      collectedAt: at < 0 ? task.codCollectedAt : items[at].collectedAt,
-      legs: legs,
-    );
-    return (
-      items: at < 0 ? [...items, item] : ([...items]..[at] = item),
-      totals: changed,
-    );
-  }
+  Map<String, String> get electronicTotals => pending?.electronicTotals ?? const {};
 
   /// The one ticked order whose split the driver may correct, or null. An order
   /// with a refund is left to the office: its cash is no longer what was collected.
+  /// So is one with a bank or ATM part, which the server takes in no split.
   CodPendingTask? get splitTask {
     if (selected.length != 1) return null;
     final t = _ticked.firstOrNull;
     final cash = t?.cashAmount;
     final total = t?.collectedTotal;
     if (t == null || cash == null || total == null || !aboveZero(total)) return null;
+    if (t.legs.any((l) => !_splitMethods.contains(l.method))) return null;
     final parts = sumMoney([cash, ...t.legs.map((l) => l.amount)]);
     return parts == sumMoney([total]) ? t : null;
   }
@@ -167,23 +148,30 @@ class CodReconcileProvider extends ChangeNotifier {
           if (aboveZero(amount)) method: sumMoney([amount]),
       };
 
+  /// Counts the loads, so only the newest one's answer is used.
+  int _loads = 0;
+
   Future<void> load() async {
+    final id = ++_loads;
     isLoading = true;
     error = null;
     _split = null;
     notifyListeners();
     try {
       final fresh = await _api.getPendingCod();
+      if (id != _loads) return;
       pending = fresh;
       tasks = List.of(fresh.tasks);
       selected.removeWhere((id) => !tasks.any((t) => t.taskId == id));
     } on ApiException catch (e) {
-      _loadFailed(e.userMessage);
+      if (id == _loads) _loadFailed(e.userMessage);
     } catch (_) {
-      _loadFailed('Could not load pending COD.');
+      if (id == _loads) _loadFailed('Could not load pending COD.');
     } finally {
-      isLoading = false;
-      notifyListeners();
+      if (id == _loads) {
+        isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -195,12 +183,14 @@ class CodReconcileProvider extends ChangeNotifier {
   }
 
   void toggle(int taskId) {
+    if (isBusy) return;
     if (!selected.add(taskId)) selected.remove(taskId);
     _split = null;
     notifyListeners();
   }
 
   void selectAll() {
+    if (isBusy) return;
     selected
       ..clear()
       ..addAll(tasks.map((t) => t.taskId));
@@ -209,6 +199,7 @@ class CodReconcileProvider extends ChangeNotifier {
   }
 
   void clearSelection() {
+    if (isBusy) return;
     selected.clear();
     _split = null;
     notifyListeners();
@@ -224,19 +215,31 @@ class CodReconcileProvider extends ChangeNotifier {
     var parts = ids.length == 1 ? paymentSplit ?? _split : null;
     if (parts != null && parts.isEmpty) parts = null;
     final cash = sumMoney(_ticked.map((t) => _cashOf(t, parts)));
+    final due = subtractMoney(cash, doorRefunds);
+    if (_needsAllCash(due)) {
+      error = 'Your refunds are more than this cash. Hand in all your cash orders together.';
+      notifyListeners();
+      return false;
+    }
     return _send(
       () => ids.length == 1
           ? _api.submitCod(ids.first,
               paymentMethod: paymentMethod, paymentSplit: parts, notes: notes)
           : _api.submitCodBulk(ids, paymentMethod: paymentMethod, notes: notes),
-      amount: subtractMoney(cash, doorRefunds),
-      electronic: _electronic(parts),
+      amount: due,
+      withSplit: parts != null,
       failure: 'Could not submit COD.',
     );
   }
 
-  /// No cash to hand in, but electronic payments for the office to close.
-  bool get canConfirm => pending != null && tasks.isEmpty && electronicItems.isNotEmpty;
+  /// No order to hand in, but electronic payments for the office to close.
+  bool get onlyElectronic => pending != null && tasks.isEmpty && electronicItems.isNotEmpty;
+
+  /// Cash the server still counts in the driver's hands, listed as an order or not.
+  String get cashInHand => sumMoney([pending?.totalPendingCod ?? '0']);
+
+  /// The server confirms electronic payments only with no refund open and no cash held.
+  bool get canConfirm => onlyElectronic && doorRefunds == '0.00' && cashInHand == '0.00';
 
   /// Confirms the electronic payments with no cash. Returns true on success.
   Future<bool> confirmElectronic({String? notes}) async {
@@ -244,7 +247,6 @@ class CodReconcileProvider extends ChangeNotifier {
     return _send(
       () => _api.confirmElectronic(notes: notes),
       amount: '0.00',
-      electronic: _electronic(null),
       failure: 'Could not confirm the payments.',
     );
   }
@@ -252,8 +254,8 @@ class CodReconcileProvider extends ChangeNotifier {
   Future<bool> _send(
     Future<CodSubmitResult> Function() call, {
     required String amount,
-    required ({List<CodElectronicItem> items, Map<String, String> totals}) electronic,
     required String failure,
+    bool withSplit = false,
   }) async {
     isSubmitting = true;
     error = null;
@@ -262,9 +264,6 @@ class CodReconcileProvider extends ChangeNotifier {
       final result = await call();
       lastResult = result;
       submittedAmount = result.cashSubmitted ?? amount;
-      lastElectronicItems = electronic.items;
-      lastElectronicTotals =
-          result.electronicTotals.isEmpty ? electronic.totals : result.electronicTotals;
       selected.clear();
       // Re-fetch so the task list AND the headline total reflect the server's
       // post-settlement state (spec: "Success → snackbar + refresh").
@@ -283,6 +282,9 @@ class CodReconcileProvider extends ChangeNotifier {
       error = error == null
           ? 'No answer from the server. This list is up to date: check it before you submit again.'
           : 'No answer from the server. Open this page again when you are online, before you submit again.';
+      if (withSplit) {
+        error = '$error If the order is still here, enter the electronic part again.';
+      }
       return false;
     } catch (_) {
       error = failure;
