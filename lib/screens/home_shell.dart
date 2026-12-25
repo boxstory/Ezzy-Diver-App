@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -68,7 +69,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _notifs = context.read<NotificationsProvider>();
     _tracker = context.read<ContactTracker>();
     _auth = context.read<AuthProvider?>();
+    _auth?.addListener(_onAuthChanged);
     WidgetsBinding.instance.addObserver(this);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     _resetIdleTimer();
     _sub = _orders.messages.listen((m) {
       if (mounted) showTopNotice(context, m);
@@ -104,6 +107,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   void _showTasks() {
     if (mounted) setState(() => _index = 1);
+  }
+
+  /// Signed out, for whatever reason: close every page, sheet and dialog opened
+  /// over the shell, or it would stay on screen on top of the login page.
+  void _onAuthChanged() {
+    if (!mounted || _auth?.user != null) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  /// Sees every touch in the app, including on pages, sheets and dialogs opened
+  /// over the shell, which a Listener around the shell itself would miss.
+  void _onPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _resetIdleTimer();
   }
 
   /// Restarts the inactivity countdown; called on every touch and on resume.
@@ -184,6 +200,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _auth?.removeListener(_onAuthChanged);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _orders.stopAutoRefresh();
     _duty.release();
     _sub?.cancel();
@@ -209,10 +227,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         const ProfileScreen(),
       ],
     );
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _resetIdleTimer(),
-      child: Scaffold(
+    return Scaffold(
       body: showGate
           ? _OffDutyGate(onGoOnDuty: () => setState(() => _index = 4))
           : showBanner
@@ -246,7 +261,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'COD'),
           const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
-      ),
       ),
     );
   }

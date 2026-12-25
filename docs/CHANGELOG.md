@@ -5,6 +5,9 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- fix(auth): signing out (idle, manual or a session the server rejects) now closes every open page,
+  sheet and dialog, so customer details no longer stay on screen over the login page.
+  `lib/screens/home_shell.dart`, `test/idle_logout_test.dart`.
 - fix(auth): the 30-minute idle logout now counts touches anywhere in the app, including pages, sheets
   and dialogs opened over the tabs; before, a driver using one of those could be signed out mid-use.
   The 30 minutes is unchanged. `lib/screens/home_shell.dart`, `test/idle_logout_test.dart`.
