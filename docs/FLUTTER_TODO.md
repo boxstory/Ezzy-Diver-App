@@ -18,6 +18,20 @@
 
 ---
 
+## Pre-production checklist
+
+- [ ] **Re-secure the screen before production.** `FLAG_SECURE` (blocks
+  screenshots / screen recording / the recent-apps thumbnail) is currently
+  **gated to release builds only** — debug builds skip it so the app can be
+  screenshotted and screen-driven during development
+  (`android/app/src/main/kotlin/com/ezzydelivery/driver/MainActivity.kt`).
+  Release builds are non-debuggable, so they still get `FLAG_SECURE` — but
+  before the final production release, **verify the shipped release build has it
+  active**, and decide whether to remove the debug gate entirely so every build
+  is secured. (Disabled during dev on 2026-12-25.)
+
+---
+
 ## Implementation status
 
 | Prompt § | What it asks | Status | Code | Tests |

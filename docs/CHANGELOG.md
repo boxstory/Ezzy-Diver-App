@@ -13,6 +13,11 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
   scan, tasks, on-duty notification). Package id `com.ezzydelivery.driver`, the Dart package name
   `ezzy_delivery`, and `ezzydelivery.qa` backend URLs were deliberately left unchanged (signing / updater /
   live API identity).
+- security(dev): `FLAG_SECURE` gated to release builds only. Debug builds no longer set the
+  secure-window flag, so the app can be screenshotted / screen-driven during development;
+  release builds (non-debuggable) still apply it, so production stays protected. See
+  `android/app/src/main/kotlin/com/ezzydelivery/driver/MainActivity.kt`. Pre-production to-do
+  to re-verify / un-gate is tracked in `docs/FLUTTER_TODO.md` ("Pre-production checklist").
 
 ## 2026-12-24
 - build: release signing. `android/app/build.gradle.kts` now reads `android/key.properties`
