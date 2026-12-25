@@ -5,6 +5,10 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- feat(cod): the app can read and send the cash and electronic parts of a COD hand-in (models and API services;
+  commits `5fd99fd` to `b3dd672`). The screens do not use it yet.
+- backend(cod): the office Cash Ledger and Collect COD lists show the Fawran, link and card money each hand-in
+  closed, and rejecting a 0.00 hand-in is worded correctly (backend repo, commits `492481f4`, `befeca85`).
 - backend(cod): hand-in replies give the cash really deposited and the Fawran, link and card totals; a driver
   with no cash can confirm electronic payments with a 0.00 hand-in (backend repo, commits `0a6f44e3`,
   `74bc87cd`). Not in the app yet.
