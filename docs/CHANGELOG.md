@@ -5,8 +5,9 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
-- backend(cod): the pending COD list (`driver/cod/pending/`) now gives the cash to hand in and the
-  electronic parts, per task and in total (backend repo, commit `618c8a34`). The app does not show them yet.
+- backend(cod): the pending COD list (`driver/cod/pending/`) now gives each job's cash part and lists
+  every Fawran, link and card payment since the last hand-in, with totals (backend repo, commits `618c8a34`,
+  `306485e9`). The app does not show them yet.
 - backend(cod): payment link recognised across books, driver API, partial delivery and office pages
   (backend repo, commit `18697d88`; needs migration `delivery/0064`). Drivers cannot pick it yet.
 - fix(auth): signing out (idle, manual or a session the server rejects) now closes every open page,
