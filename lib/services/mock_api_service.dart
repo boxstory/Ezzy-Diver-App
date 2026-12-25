@@ -245,7 +245,10 @@ class MockApiService implements ApiService {
   Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
     await _delay(400);
     final now = DateTime.now();
+    // The list has no statement, as on the server.
+    Transaction handIn(Map<String, dynamic> j) => Transaction.fromJson({...j, 'statement': null});
     return [
+      for (final j in _handIns.skip(1).toList().reversed) handIn(j),
       Transaction.fromJson({
         'transaction_code': 'TXN-1001', 'transaction_type': 'earning',
         'transaction_type_display': 'Delivery Earning', 'amount': '25',
@@ -257,6 +260,7 @@ class MockApiService implements ApiService {
         'transaction_type_display': 'Bonus', 'amount': '50', 'description': 'Weekend bonus',
         'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
       }),
+      handIn(_handIns.first),
     ];
   }
 
@@ -412,6 +416,75 @@ class MockApiService implements ApiService {
     return aboveZero(net) ? net : '0.00';
   }
 
+  /// COD hand-ins, oldest first: one from before, then those made in this session.
+  late final List<Map<String, dynamic>> _handIns = [
+    _handIn(
+      'TXN-0998',
+      at: DateTime.now().subtract(const Duration(days: 3)),
+      cash: '430.00',
+      cashItems: [
+        {
+          'task_id': 5, 'task_number': 'T5', 'order_number': 'ORD-005',
+          'customer_name': 'Omar Yousef', 'collected_at': '2026-12-17T09:40:00Z', 'amount': '250.00',
+        },
+        {
+          'task_id': 4, 'task_number': 'T4', 'order_number': 'ORD-004',
+          'customer_name': 'Noor Khan', 'collected_at': null, 'amount': '200.00',
+        },
+      ],
+      electronicItems: [
+        {
+          'task_id': 3, 'task_number': 'T3', 'order_number': 'ORD-003',
+          'customer_name': 'Fatima Said', 'collected_at': '2026-12-17T08:15:00Z',
+          'legs': [
+            {'method': 'fawran', 'amount': '120.00', 'reference': 'FW-003'},
+            {'method': 'pos', 'amount': '60.00', 'reference': ''},
+          ],
+        },
+      ],
+    ),
+  ];
+
+  /// A hand-in as the server's transaction detail sends it.
+  Map<String, dynamic> _handIn(
+    String code, {
+    required DateTime at,
+    required String cash,
+    required List<Map<String, dynamic>> cashItems,
+    required List<Map<String, dynamic>> electronicItems,
+    String paymentMethod = 'cash',
+    String? notes,
+  }) {
+    final totals = _totalsOf(electronicItems);
+    return {
+      'transaction_code': code, 'transaction_type': 'cod_deposit',
+      'transaction_type_display': 'COD Deposit to Admin', 'amount': cash,
+      'description': cashItems.isEmpty
+          ? 'Electronic payments confirmed, no cash handed in'
+          : 'COD handed in for ${cashItems.length} order(s)',
+      'payment_method': paymentMethod, 'notes': notes,
+      'cod_in_hand_after': _totalPendingCod(), 'wallet_balance_after': '680',
+      'pending_earnings_after': '145', 'created_at': at.toIso8601String(),
+      'statement': {
+        'cash': cash,
+        'cash_items': cashItems,
+        'cash_adjustment':
+            subtractMoney(cash, sumMoney(cashItems.map((i) => i['amount'] as String))),
+        'electronic_totals': totals,
+        'electronic_items': electronicItems,
+        'total': sumMoney([cash, ...totals.values]),
+      },
+    };
+  }
+
+  /// One order of [_pendingCod] as a line of a statement.
+  static Map<String, dynamic> _cashItem(Map<String, dynamic> task, String amount) => {
+        for (final key in const ['task_id', 'task_number', 'order_number', 'customer_name'])
+          key: task[key],
+        'collected_at': task['cod_collected_at'],
+        'amount': amount,
+      };
+
   /// What a hand-in of [cash] deposits. It closes the open refunds.
   String _deposit(String cash) {
     final net = subtractMoney(cash, _doorRefunds);
@@ -419,10 +492,12 @@ class MockApiService implements ApiService {
     return net;
   }
 
-  Map<String, String> _electronicTotals() => {
+  Map<String, String> _electronicTotals() => _totalsOf(_electronicItems);
+
+  static Map<String, String> _totalsOf(List<Map<String, dynamic>> items) => {
         for (final key in const ['fawran', 'link', 'card', 'bank', 'atm'])
           key: sumMoney([
-            for (final item in _electronicItems)
+            for (final item in items)
               for (final leg in item['legs'] as List)
                 if (leg['method'] == (key == 'card' ? 'pos' : key)) leg['amount'] as String,
           ]),
@@ -459,12 +534,20 @@ class MockApiService implements ApiService {
       ];
       _electronicItems
         ..removeWhere((item) => item['task_id'] == taskId)
-        ..add({'task_id': taskId, 'legs': legs});
+        ..add({..._cashItem(task, cash)..remove('amount'), 'legs': legs});
     }
     final totals = _electronicTotals();
+    final deposit = _deposit(cash);
+    _handIns.add(_handIn('TXN-COD-$taskId',
+        at: DateTime.now(),
+        cash: deposit,
+        cashItems: [if (aboveZero(cash)) _cashItem(task, cash)],
+        electronicItems: List.of(_electronicItems),
+        paymentMethod: paymentMethod,
+        notes: notes));
     _electronicItems.clear();
     return CodSubmitResult.single({
-      'cash_submitted': _deposit(cash),
+      'cash_submitted': deposit,
       'legs': legs,
       'electronic_totals': totals,
       'transaction_code': 'TXN-COD-$taskId',
@@ -487,13 +570,26 @@ class MockApiService implements ApiService {
     }
     // Nothing handed in closes nothing.
     final totals = settled.isEmpty ? <String, String>{} : _electronicTotals();
-    if (settled.isNotEmpty) _electronicItems.clear();
+    final code = 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}';
+    var deposit = '0.00';
+    if (settled.isNotEmpty) {
+      deposit = _deposit(sumMoney(settled.map((t) => t['cash_amount'] as String)));
+      _handIns.add(_handIn(code,
+          at: DateTime.now(),
+          cash: deposit,
+          cashItems: [
+            for (final t in settled)
+              if (aboveZero(t['cash_amount'] as String)) _cashItem(t, t['cash_amount'] as String),
+          ],
+          electronicItems: List.of(_electronicItems),
+          paymentMethod: paymentMethod,
+          notes: notes));
+      _electronicItems.clear();
+    }
     return CodSubmitResult.bulk({
-      'transaction_code': 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}',
+      'transaction_code': code,
       'submitted_amount': sumMoney(settled.map((t) => t['cod_collected_amount'] as String)),
-      'cash_submitted': settled.isEmpty
-          ? '0.00'
-          : _deposit(sumMoney(settled.map((t) => t['cash_amount'] as String))),
+      'cash_submitted': deposit,
       'electronic_totals': totals,
       'payment_method': paymentMethod,
       'cod_in_hand_after': _totalPendingCod(),
@@ -523,9 +619,17 @@ class MockApiService implements ApiService {
           statusCode: 400);
     }
     final totals = _electronicTotals();
+    final code = 'TXN-COD-CONFIRM-${DateTime.now().millisecondsSinceEpoch}';
+    _handIns.add(_handIn(code,
+        at: DateTime.now(),
+        cash: '0.00',
+        cashItems: [],
+        electronicItems: List.of(_electronicItems),
+        paymentMethod: '',
+        notes: notes));
     _electronicItems.clear();
     return CodSubmitResult.confirm({
-      'transaction_code': 'TXN-COD-CONFIRM-${DateTime.now().millisecondsSinceEpoch}',
+      'transaction_code': code,
       'cash_submitted': '0.00',
       'electronic_totals': totals,
       'submitted_at': DateTime.now().toIso8601String(),
@@ -535,6 +639,9 @@ class MockApiService implements ApiService {
   @override
   Future<Transaction> getTransaction(String code) async {
     await _delay(300);
+    for (final j in _handIns) {
+      if (j['transaction_code'] == code) return Transaction.fromJson(j);
+    }
     return Transaction.fromJson({
       'transaction_code': code, 'transaction_type': 'earning',
       'transaction_type_display': 'Delivery Earning', 'amount': '25',

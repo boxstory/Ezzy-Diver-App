@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:ezzy_delivery/models/cod_submit_result.dart';
+import 'package:ezzy_delivery/models/transaction.dart';
 import 'package:ezzy_delivery/services/api_exception.dart';
 import 'package:ezzy_delivery/services/api_service.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
@@ -11,6 +12,8 @@ import 'package:ezzy_delivery/screens/cod_reconcile_screen.dart';
 import 'package:ezzy_delivery/theme.dart';
 
 import 'cod_office_fake.dart';
+import 'cod_statement_fake.dart';
+import 'slip_share_fake.dart';
 
 /// Answers a hand-in only when told to.
 class _SlowSubmit extends FakeOffice {
@@ -22,6 +25,16 @@ class _SlowSubmit extends FakeOffice {
     await gate.future;
     return super.submitCod(taskId, paymentMethod: paymentMethod, paymentSplit: paymentSplit);
   }
+}
+
+/// Answers the transaction of a hand-in with [slip], or fails without one.
+class _SlipOffice extends FakeOffice {
+  _SlipOffice(super.pending, {super.after, super.result});
+  Map<String, dynamic>? slip;
+  @override
+  Future<Transaction> getTransaction(String code) async => slip == null
+      ? throw const ApiException(ApiErrorKind.network, '')
+      : Transaction.fromJson(slip!);
 }
 
 void main() {
@@ -320,11 +333,123 @@ void main() {
     expect(find.text('Submit QAR 500.00'), findsOneWidget);
     await split();
     await tick(tester, 'Customer 2');
+    await tap(tester, find.text('Remove split'));
     expect(splitButton, findsNothing);
     await tap(tester, find.text('Submit QAR 1,000.00'));
     expect(inDialog('The office can see this change.'), findsNothing);
     await tap(tester, find.text('Yes, submit'));
     expect(office.sent.single, {'many': [1, 2], 'method': 'cash'});
+  });
+
+  testWidgets('asks before a tick, select-all or untick drops a split', (tester) async {
+    final office = FakeOffice({'tasks': [codTask(1), codTask(2)]});
+    await open(tester, office);
+    await tick(tester, 'Customer 1');
+    await tap(tester, splitButton);
+    await enterSplit(tester, '300', '200');
+    await tap(tester, find.text('Save'));
+
+    final changes = [
+      () => tick(tester, 'Customer 2'),
+      () => tap(tester, find.text('Select all')),
+      () => tick(tester, 'Customer 1'),
+    ];
+    for (final change in changes) {
+      await change();
+      expect(inDialog('This removes the split on order ORD-1'), findsOneWidget);
+      await tap(tester, find.text('Keep split'));
+      expect(find.text('1 of 2 selected · QAR 300.00'), findsOneWidget);
+      expect(inRow('Customer 1', 'Fawran QAR 200.00 already paid'), findsOneWidget);
+    }
+
+    await tap(tester, find.text('Select all'));
+    await tap(tester, find.text('Remove split'));
+    expect(find.text('2 of 2 selected · QAR 1,000.00'), findsOneWidget);
+    await tap(tester, find.text('Clear')); // no split left: nothing to ask
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('0 of 2 selected · QAR 0.00'), findsOneWidget);
+  });
+
+  testWidgets('a lone order: Clear asks before dropping its split', (tester) async {
+    await open(tester, FakeOffice({'tasks': [codTask(1)]}));
+    await tick(tester, 'Customer 1');
+    await tap(tester, splitButton);
+    await enterSplit(tester, '300', '200');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Clear'));
+    await tap(tester, find.text('Keep split'));
+    expect(find.text('1 of 1 selected · QAR 300.00'), findsOneWidget);
+  });
+
+  testWidgets('never says settled while cash or a refund is open', (tester) async {
+    for (final (pending, why) in [
+      ({'total_pending_cod': '20.00'}, 'you still hold QAR 20.00 in cash'),
+      ({'door_refunds': '50.00'}, 'refunds you paid at the door (QAR 50.00) are still open'),
+      ({'total_pending_cod': '50.00', 'door_refunds': '-50.00'},
+          'door refunds cancelled by the office (QAR 50.00) are still open'),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, FakeOffice(pending));
+      expect(find.text('All COD settled'), findsNothing);
+      expect(find.text('Not all settled'), findsOneWidget);
+      expect(find.text('Not settled yet: $why. Contact the office.'), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, FakeOffice({'total_pending_cod': '0.00', 'door_refunds': '0.00'}));
+    expect(find.text('All COD settled'), findsOneWidget);
+  });
+
+  testWidgets('shares the slip of a hand-in while other orders are left', (tester) async {
+    final shared = fakeShareSheet();
+    await open(tester, MockApiService());
+    expect(find.text('Share slip'), findsNothing);
+    await tick(tester, 'Michael Davis');
+    await tap(tester, find.text('Submit QAR 100.00'));
+    await tester.tap(find.text('Yes, submit'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    await shareSlip(tester);
+    expect(shared.keys, ['cod-slip-TXN-COD-7.pdf']);
+    final text = pdfText(shared.values.single);
+    expect(text, contains('Cash handed in 100.00 QAR'));
+    expect(text, contains('Total 195.00 QAR'));
+    expect(text, isNot(contains('Michael')));
+  });
+
+  testWidgets('shares the slip of an electronic confirmation', (tester) async {
+    final shared = fakeShareSheet();
+    await open(tester, MockApiService(cashPending: false));
+    await tap(tester, find.text('Confirm electronic payments'));
+    await tester.tap(find.text('Yes, confirm'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    await shareSlip(tester);
+    expect(shared.keys.single, startsWith('cod-slip-TXN-COD-CONFIRM-'));
+    expect(pdfText(shared.values.single), contains('Electronic payments confirmed'));
+  });
+
+  testWidgets('a slip that cannot be made never looks like a failed hand-in', (tester) async {
+    final shared = fakeShareSheet();
+    final office = _SlipOffice({'tasks': [codTask(1), codTask(2)]},
+        after: {'tasks': [codTask(2)]},
+        result: const CodSubmitResult(tasksSettled: 1, transactionCode: 'CODD-1'));
+    await open(tester, office);
+    await tick(tester, 'Customer 1');
+    await tap(tester, find.text('Submit QAR 500.00'));
+    await tap(tester, find.text('Yes, submit'));
+
+    office.slip = null; // the network is gone
+    await shareSlip(tester);
+    expect(find.text('Could not share the slip. Your hand-in is not affected.'), findsOneWidget);
+    office.slip = handInJson(null); // an older server
+    await shareSlip(tester);
+    expect(find.text('Could not share the slip. Your hand-in is not affected.'), findsOneWidget);
+    expect(shared, isEmpty);
+
+    // The next hand-in is refused: the old slip must not pass for its slip.
+    office.refusal = const ApiException(ApiErrorKind.validation, 'No.', statusCode: 400);
+    await tick(tester, 'Customer 2');
+    await tap(tester, find.text('Submit QAR 500.00'));
+    await tap(tester, find.text('Yes, submit'));
+    expect(find.text('Share slip'), findsNothing);
   });
 
   testWidgets('a switched-off part is shown, kept and sent with the split', (tester) async {

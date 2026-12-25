@@ -1,3 +1,4 @@
+import 'cod_statement.dart';
 import 'json_utils.dart';
 
 /// A driver wallet transaction from `GET driver/transactions/`.
@@ -19,6 +20,10 @@ class Transaction {
   final String? notes;
   final DateTime? createdAt;
 
+  /// Cash and electronic payments of a COD hand-in; null for other types, in lists
+  /// and from an older server.
+  final CodStatement? statement;
+
   const Transaction({
     required this.code,
     required this.type,
@@ -35,6 +40,7 @@ class Transaction {
     this.pendingEarningsAfter = '0',
     this.notes,
     this.createdAt,
+    this.statement,
   });
 
   /// The customers' cash passing through the driver's hands: never his earnings.
@@ -70,5 +76,6 @@ class Transaction {
         pendingEarningsAfter: jmoney(j['pending_earnings_after']),
         notes: jstrOrNull(j['notes']),
         createdAt: jdate(j['created_at']),
+        statement: CodStatement.fromJson(j['statement']),
       );
 }

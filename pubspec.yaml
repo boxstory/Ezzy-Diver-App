@@ -24,6 +24,8 @@ dependencies:
   call_log: ^6.0.1
   permission_handler: ^11.4.0
   ota_update: ^7.1.0 # in-app APK update from GitHub Releases (sideload)
+  pdf: ^3.14.0
+  printing: ^5.16.0
 
 dev_dependencies:
   flutter_test:

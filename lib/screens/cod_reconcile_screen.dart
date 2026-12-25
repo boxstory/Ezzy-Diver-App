@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../widgets/cod_split_sheet.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
+import '../widgets/share_slip_button.dart';
 
 /// Reconcile collected COD with the office: pick the tasks whose cash you are
 /// handing over, choose a payment method, and submit (single or bulk). Money the
@@ -40,14 +41,18 @@ class _CodReconcileView extends StatefulWidget {
 class _CodReconcileViewState extends State<_CodReconcileView> {
   String _method = kEnabledSettleMethods.first;
 
-  Future<bool> _ask({required String title, required String text, required String yes}) async =>
+  Future<bool> _ask(
+          {required String title,
+          required String text,
+          required String yes,
+          String no = 'Not yet'}) async =>
       await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(child: Text(text)),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(no)),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
           ],
         ),
@@ -110,6 +115,24 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
     if (problem != null) _say(problem);
   }
 
+  /// Makes a [change] to the ticked orders. Every change drops a saved split, and its
+  /// electronic part would then be handed in as cash, so the driver is asked first.
+  Future<void> _changeSelection(void Function() change) async {
+    final p = context.read<CodReconcileProvider>();
+    if (p.split != null) {
+      final t = p.splitTask;
+      final sure = await _ask(
+        title: 'Remove the split?',
+        text: 'This removes the split on order ${t?.orderNumber ?? t?.taskNumber ?? ''}. '
+            'It goes back to how the payment was recorded.',
+        yes: 'Remove split',
+        no: 'Keep split',
+      );
+      if (!sure || !mounted) return;
+    }
+    change();
+  }
+
   /// The amount without its sign when the office has to pay the driver, else null.
   static String? _owedToDriver(String amount) =>
       amount.startsWith('-') ? amount.substring(1) : null;
@@ -119,16 +142,16 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
       ? 'Plus door refunds cancelled by the office ${qar(p.doorRefunds.substring(1))}'
       : 'Less refunds you paid at the door ${qar(p.doorRefunds)}';
 
-  /// Why the server would refuse a confirmation now. There is no order to submit,
-  /// so only the office can clear it.
-  static String _confirmBlock(CodReconcileProvider p) {
+  /// What is still open while there is no order to submit, so only the office can
+  /// clear it. The server refuses a confirmation until then.
+  static String _openCash(CodReconcileProvider p, String start) {
     final refunds = p.doorRefunds;
     final why = refunds.startsWith('-')
         ? 'door refunds cancelled by the office (${qar(refunds.substring(1))}) are still open'
         : refunds != '0.00'
             ? 'refunds you paid at the door (${qar(refunds)}) are still open'
             : 'you still hold ${qar(p.cashInHand)} in cash';
-    return 'You cannot confirm yet: $why. Contact the office.';
+    return '$start: $why. Contact the office.';
   }
 
   @override
@@ -138,8 +161,14 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
     return Scaffold(
       appBar: AppBar(title: const Text('Settle COD')),
       // Pinned: the button and the amount stay in view however long the list is.
-      bottomNavigationBar: switch (p) {
-        _ when p.tasks.isNotEmpty => _bottomButton(
+      bottomNavigationBar: _bottomBar([
+        if (p.lastTransactionCode case final code?)
+          ShareSlipButton(
+            key: ValueKey(code),
+            load: () => context.read<ApiService>().getTransaction(code),
+          ),
+        if (p.tasks.isNotEmpty)
+          _bottomButton(
             p,
             icon: Icons.send,
             label: p.selected.isEmpty
@@ -150,15 +179,15 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                         ? 'Submit'
                         : 'Submit ${qar(p.amountDue)}',
             onPressed: p.selected.isEmpty || p.needsAllCash ? null : _submit,
-          ),
-        _ when p.canConfirm => _bottomButton(
+          )
+        else if (p.canConfirm)
+          _bottomButton(
             p,
             icon: Icons.verified,
             label: 'Confirm electronic payments',
             onPressed: _confirm,
           ),
-        _ => null,
-      },
+      ]),
       body: p.isLoading && p.tasks.isEmpty
           ? const SkeletonPage()
           : p.pending == null
@@ -169,11 +198,17 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                   action: FilledButton(onPressed: p.load, child: const Text('Retry')),
                 )
               : p.tasks.isEmpty && !p.onlyElectronic
-                  ? const FleetEmpty(
-                      icon: Icons.verified,
-                      title: 'All COD settled',
-                      text: 'You have no collected cash pending settlement.',
-                    )
+                  ? p.hasOpenCash
+                      ? FleetEmpty(
+                          icon: Icons.error_outline,
+                          title: 'Not all settled',
+                          text: _openCash(p, 'Not settled yet'),
+                        )
+                      : const FleetEmpty(
+                          icon: Icons.verified,
+                          title: 'All COD settled',
+                          text: 'You have no collected cash pending settlement.',
+                        )
                   : RefreshIndicator(
                       onRefresh: () async {
                         if (!p.isBusy) await p.load();
@@ -185,7 +220,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                           if (p.electronicItems.isNotEmpty) _ElectronicCard(p),
                           if (p.onlyElectronic && !p.canConfirm) ...[
                             const SizedBox(height: 12),
-                            Text(_confirmBlock(p), style: _noteStyle(context)),
+                            Text(_openCash(p, 'You cannot confirm yet'), style: _noteStyle(context)),
                           ],
                           if (p.tasks.isNotEmpty) ...[
                             const SizedBox(height: 16),
@@ -201,20 +236,28 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
   static TextStyle _noteStyle(BuildContext context) =>
       TextStyle(color: context.ez.textStrong, fontSize: 13, fontWeight: FontWeight.w600);
 
+  Widget? _bottomBar(List<Widget> buttons) => buttons.isEmpty
+      ? null
+      : SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: buttons,
+            ),
+          ),
+        );
+
   Widget _bottomButton(CodReconcileProvider p,
           {required IconData icon, required String label, VoidCallback? onPressed}) =>
-      SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: FilledButton.icon(
-            // Off while the list reloads too: the figures are about to change.
-            onPressed: p.isBusy ? null : onPressed,
-            icon: p.isSubmitting
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : Icon(icon),
-            label: Text(label),
-          ),
-        ),
+      FilledButton.icon(
+        // Off while the list reloads too: the figures are about to change.
+        onPressed: p.isBusy ? null : onPressed,
+        icon: p.isSubmitting
+            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(icon),
+        label: Text(label),
       );
 
   List<Widget> _cashCards(CodReconcileProvider p) {
@@ -242,9 +285,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
           TextButton(
             onPressed: p.isBusy
                 ? null
-                : all
-                    ? p.clearSelection
-                    : p.selectAll,
+                : () => _changeSelection(all ? p.clearSelection : p.selectAll),
             child: Text(all ? 'Clear' : 'Select all'),
           ),
         ],
@@ -286,7 +327,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
       dense: true,
       controlAffinity: ListTileControlAffinity.leading,
       value: p.selected.contains(t.taskId),
-      onChanged: p.isBusy ? null : (_) => p.toggle(t.taskId),
+      onChanged: p.isBusy ? null : (_) => _changeSelection(() => p.toggle(t.taskId)),
       // Side by side when they fit; large text puts the amount under the name.
       title: SizedBox(
         width: double.infinity,

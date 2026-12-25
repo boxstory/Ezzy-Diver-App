@@ -40,7 +40,8 @@ class CodReconcileProvider extends ChangeNotifier {
   String? error;
   CodSubmitResult? lastResult;
 
-  /// The last hand-in's transaction; null before the first one.
+  /// The last hand-in's transaction; null before the first one, and once another
+  /// is sent until that one goes through.
   String? get lastTransactionCode => switch (lastResult?.transactionCode) {
         final code? when code.isNotEmpty => code,
         _ => null,
@@ -238,8 +239,12 @@ class CodReconcileProvider extends ChangeNotifier {
   /// Cash the server still counts in the driver's hands, listed as an order or not.
   String get cashInHand => sumMoney([pending?.totalPendingCod ?? '0']);
 
+  /// A refund is open or cash is held. With no order left to submit, only the
+  /// office can clear it.
+  bool get hasOpenCash => doorRefunds != '0.00' || cashInHand != '0.00';
+
   /// The server confirms electronic payments only with no refund open and no cash held.
-  bool get canConfirm => onlyElectronic && doorRefunds == '0.00' && cashInHand == '0.00';
+  bool get canConfirm => onlyElectronic && !hasOpenCash;
 
   /// Confirms the electronic payments with no cash. Returns true on success.
   Future<bool> confirmElectronic({String? notes}) async {
@@ -258,6 +263,7 @@ class CodReconcileProvider extends ChangeNotifier {
     bool withSplit = false,
   }) async {
     isSubmitting = true;
+    lastResult = null;
     error = null;
     notifyListeners();
     try {
