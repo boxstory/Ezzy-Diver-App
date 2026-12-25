@@ -5,6 +5,8 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- backend(cod): payment link recognised across books, driver API, partial delivery and office pages
+  (backend repo, commit `18697d88`; needs migration `delivery/0064`). Drivers cannot pick it yet.
 - fix(auth): signing out (idle, manual or a session the server rejects) now closes every open page,
   sheet and dialog, so customer details no longer stay on screen over the login page.
   `lib/screens/home_shell.dart`, `test/idle_logout_test.dart`.
