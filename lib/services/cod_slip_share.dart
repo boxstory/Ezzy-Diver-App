@@ -46,8 +46,11 @@ Future<void> shareCodSlip(ApiService api, Transaction t, {required bool Function
   );
   // Tidied before the next slip, never right after sharing: the receiving app may
   // still be reading it.
+  Directory? folder;
   try {
-    deleteOldSlips(await shareFolder());
+    folder = await shareFolder();
   } catch (_) {}
-  if (wanted()) await sharePdf(bytes, codSlipFileName(t.code));
+  if (!wanted()) return; // a newer slip may be in the folder by now
+  if (folder != null) deleteOldSlips(folder);
+  await sharePdf(bytes, codSlipFileName(t.code));
 }

@@ -1,6 +1,10 @@
 // Temporary: card, payment link and ATM are off until the owner confirms them.
 // These lists gate choosing a method. They never hide money already recorded
 // under a method that is off, so every method keeps its name below.
+//
+// Before adding one: 'pos' and 'link' can join either list. 'atm' and 'bank' must
+// never go in kEnabledSplitMethods, which the door dialog also offers: the server
+// refuses them there.
 
 /// Methods the driver can choose for a hand-in.
 const kEnabledSettleMethods = ['cash', 'fawran', 'bank'];

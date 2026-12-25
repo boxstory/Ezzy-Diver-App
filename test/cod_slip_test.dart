@@ -16,8 +16,8 @@ void main() {
   final regular = font('Regular');
   final bold = font('Bold');
 
-  Future<Uint8List> build(Map<String, dynamic> statement) => buildCodSlip(
-        transaction: Transaction.fromJson(handInJson(statement)),
+  Future<Uint8List> build(Map<String, dynamic> statement, {String method = 'cash'}) => buildCodSlip(
+        transaction: Transaction.fromJson({...handInJson(statement), 'payment_method': method}),
         driverName: 'Alex Ray',
         logo: logo,
         font: regular,
@@ -38,6 +38,21 @@ void main() {
       expect(text, contains(part));
     }
     expect(text, isNot(contains('Bank transfer')));
+  });
+
+  test('says how the money was handed in, and that the office must check it', () async {
+    const last = 'Submitted by the driver. Final after the office checks it.';
+    Future<String> withMethod(String method, [Map<String, dynamic>? statement]) async => pdfText(
+        await build(statement ?? mixedStatement(), method: method));
+
+    final bank = await withMethod('bank');
+    expect(bank, contains('Handed in as Bank transfer'));
+    expect(bank, contains(last));
+    expect(await withMethod(''), isNot(contains('Handed in as')));
+    // The server records a confirmation as cash; no cash was handed in.
+    final confirmed = await withMethod('cash', confirmedStatement());
+    expect(confirmed, isNot(contains('Handed in as')));
+    expect(confirmed, contains(last));
   });
 
   test('prints no customer, phone, address, description or note', () async {

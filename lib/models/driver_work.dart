@@ -100,7 +100,7 @@ class DriverNotice {
 /// Collections since the last hand-in, by payment method.
 class CashSummary {
   final DateTime? since;
-  final CashLine cash, fawran, card, prepaid;
+  final CashLine cash, fawran, card, link, prepaid;
   final String total;
   final List<DriverNotice> notices;
 
@@ -112,6 +112,7 @@ class CashSummary {
     this.cash = const CashLine(),
     this.fawran = const CashLine(),
     this.card = const CashLine(),
+    this.link = const CashLine(),
     this.prepaid = const CashLine(),
     this.total = '0.00',
     this.notices = const [],
@@ -123,6 +124,7 @@ class CashSummary {
         cash: CashLine.fromJson(j['cash']),
         fawran: CashLine.fromJson(j['fawran']),
         card: CashLine.fromJson(j['card']),
+        link: CashLine.fromJson(j['link']),
         prepaid: CashLine.fromJson(j['prepaid']),
         total: jmoney(j['total']),
         notices: [

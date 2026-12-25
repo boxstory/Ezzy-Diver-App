@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import '../config/settle_methods.dart';
 import '../models/transaction.dart';
 import '../widgets/cod_statement_card.dart';
 
@@ -28,6 +29,7 @@ Future<Uint8List> buildCodSlip({
 }) {
   final statement = transaction.statement!;
   final at = transaction.createdAt;
+  final method = transaction.paymentMethod;
   final glyphs = TtfParser(font);
   final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
 
@@ -64,7 +66,10 @@ Future<Uint8List> buildCodSlip({
       row('Transaction', transaction.code),
       if (at != null) row('Date', DateFormat('MMM d, yyyy h:mm a').format(at.toLocal())),
       row('Driver', driverName),
-      if (statement.isConfirmation) row('Electronic payments confirmed', null, style: bold),
+      if (statement.isConfirmation)
+        row('Electronic payments confirmed', null, style: bold)
+      else if (method.isNotEmpty)
+        row('Handed in as', kMethodNames[method] ?? method),
       for (final section in statementSections(statement)) ...[
         pw.Divider(height: 20, color: PdfColors.grey400),
         if (section.title.isNotEmpty)
@@ -79,6 +84,8 @@ Future<Uint8List> buildCodSlip({
             ),
         ],
       ],
+      pw.SizedBox(height: 16),
+      pw.Text('Submitted by the driver. Final after the office checks it.'),
     ],
   ));
   return doc.save();

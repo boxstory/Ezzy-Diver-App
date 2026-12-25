@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../config/settle_methods.dart';
+import '../models/json_utils.dart';
 import '../models/order.dart';
 import '../services/proof_camera.dart';
 import '../theme.dart';
@@ -139,8 +140,10 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
   final _otp = TextEditingController();
   final _reference = TextEditingController();
   late final TextEditingController _amount;
-  /// One per split key the server takes, shown or not.
-  final _splitParts = {for (final m in const ['cash', 'pos', 'fawran', 'link']) m: TextEditingController()};
+  /// One per split part that can be shown.
+  late final _splitParts = {
+    for (final m in _offered(widget.again?.paymentSplit?.keys ?? const [])) m: TextEditingController(),
+  };
   late final TextEditingController _refund;
 
   String _method = '';
@@ -213,7 +216,11 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
 
   bool get _amountIsZero => _draft.amountIsZero;
   bool get _amountPositive => _draft.methodNeeded;
-  bool get _showReference => _amountPositive && const ['pos', 'fawran', 'link'].contains(_method);
+  /// The main method, or a part of the split, is one the customer pays electronically.
+  bool get _showReference => _amountPositive && (_methodHasReference || _splitHasReference);
+  bool get _methodHasReference => const ['pos', 'fawran', 'link'].contains(_method);
+  bool get _splitHasReference =>
+      _splitEnabled && _split.entries.any((e) => e.key != 'cash' && aboveZero(e.value));
   bool get _hasFee => _hasCollect && _collect!.fee != '0.00';
 
   static int _dirhams(String s) => ((double.tryParse(s.trim()) ?? 0) * 100).round();
@@ -574,27 +581,18 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
                   border: OutlineInputBorder()),
               items: [
                 for (final m in _offered([if (widget.again?.paymentMethod case final m?) m]))
-                  DropdownMenuItem(value: m, child: Text(kMethodNames[m]!)),
+                  DropdownMenuItem(value: m, child: Text(kMethodNames[m] ?? m)),
               ],
               onChanged: (v) => setState(() => _method = v ?? ''),
             ),
-            if (_showReference) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _reference,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                    labelText: 'Payment reference',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder()),
-              ),
-            ],
+            if (_methodHasReference) _referenceField(),
             _switchRow('Customer paid two ways', _splitEnabled,
                 (v) => setState(() => _splitEnabled = v)),
             if (_splitEnabled) ...[
               for (final m in _offered(widget.again?.paymentSplit?.keys ?? const []))
-                _splitField(kMethodNames[m]!, _splitParts[m]!),
+                _splitField(kMethodNames[m] ?? m, _splitParts[m]!),
+              // Below the parts, so they stay put while the driver types.
+              if (!_methodHasReference && _splitHasReference) _referenceField(),
               if (!_draft.splitBalances)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -624,6 +622,19 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
               ),
           ],
         ]),
+      );
+
+  Widget _referenceField() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: TextField(
+          controller: _reference,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+              labelText: 'Payment reference',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder()),
+        ),
       );
 
   Widget _refundCard(BuildContext context) => _card(

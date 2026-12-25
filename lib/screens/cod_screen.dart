@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/motion.dart';
 import 'package:provider/provider.dart';
+import '../config/settle_methods.dart';
 import '../models/driver_work.dart';
 import '../models/order.dart';
 import '../state/home_provider.dart';
@@ -34,6 +35,12 @@ class _CodScreenState extends State<CodScreen> {
       final orders = context.read<OrdersProvider>();
       if (orders.orders.isEmpty && !orders.isLoading) orders.fetch();
     });
+  }
+
+  Future<void> _settle() async {
+    final home = context.read<HomeProvider>();
+    await Navigator.of(context).push(EzzyPageRoute(builder: (_) => const CodReconcileScreen()));
+    if (mounted) home.load();
   }
 
   bool _isCod(Order o) => o.collect != null || (o.codAmount ?? 0) > 0;
@@ -104,8 +111,7 @@ class _CodScreenState extends State<CodScreen> {
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
                             backgroundColor: Colors.white, foregroundColor: EzzyColors.navy),
-                        onPressed: () => Navigator.of(context).push(
-                            EzzyPageRoute(builder: (_) => const CodReconcileScreen())),
+                        onPressed: _settle,
                         icon: const Icon(Icons.account_balance),
                         label: const Text('Settle COD'),
                       ),
@@ -193,6 +199,8 @@ class _CashByMethod extends StatelessWidget {
           _row(context, 'Cash', cash.cash),
           _row(context, 'Fawran', cash.fawran),
           _row(context, 'Card', cash.card),
+          // Off for now, but counted in the total when there is some.
+          if (sumMoney([cash.link.amount]) != '0.00') _row(context, kMethodNames['link']!, cash.link),
           _row(context, 'Prepaid', cash.prepaid),
           const Divider(height: 16),
           Row(children: [

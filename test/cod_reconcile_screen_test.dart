@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -506,7 +507,10 @@ void main() {
     });
 
     testWidgets('never opens once the next hand-in went through', (tester) async {
-      final shared = fakeShareSheet();
+      final folder = Directory.systemTemp.createTempSync('share');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final newer = File('${folder.path}/cod-slip-CODD-2.pdf')..writeAsStringSync('x');
+      final shared = fakeShareSheet(folder: folder);
       final office = await pendingShare(tester);
       office
         ..after = {}
@@ -517,6 +521,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // the driver profile loads
       await tester.pumpAndSettle();
       expect(shared, isEmpty);
+      expect(newer.existsSync(), isTrue); // nor deletes the newer slip
     });
 
     for (final fails in [false, true]) {

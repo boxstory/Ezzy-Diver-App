@@ -42,9 +42,10 @@ abstract class ApiService {
   /// [receivedBy] and [otp] are optional handover checks (gap B12).
   /// Money is recorded as 2-decimal-place strings (QAR), never floats:
   /// [collectedAmount] is what the driver actually took; [paymentMethod]
-  /// (cash/pos/fawran) is required by the server when it is > 0. [paymentSplit]
+  /// (cash/pos/fawran/link) is required by the server when it is > 0. [paymentSplit]
   /// maps methods to the amounts that make up [collectedAmount]; its values
-  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran.
+  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran/link,
+  /// also as a part of a split.
   /// [feeUnpaidReason] (seller_pays/customer_refused) applies when the delivery
   /// fee was not collected. [refundPaid]/[refundAmount] record a refund handed
   /// to the customer. [signaturePath] is an optional signature image. [lat]/[lng]

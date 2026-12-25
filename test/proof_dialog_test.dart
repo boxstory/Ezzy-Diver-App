@@ -219,5 +219,78 @@ void main() {
       expect(result()?.paymentSplit, split);
       expect(result()?.paymentReference, 'LNK-1');
     });
+
+    final reference = find.widgetWithText(TextField, 'Payment reference');
+
+    Future<void> choose(WidgetTester tester, String method) async {
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(method).last);
+      await tester.pumpAndSettle();
+    }
+
+    /// Cash, with a split of 150 cash and 100 Fawran.
+    Future<ProofResult? Function()> openSplit(WidgetTester tester) async {
+      final result = await open(tester);
+      await choose(tester, 'Cash');
+      expect(reference, findsNothing);
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      await tester.enterText(find.widgetWithText(TextField, 'Cash (QAR)'), '150');
+      await tester.pump();
+      expect(reference, findsNothing); // nothing electronic yet
+      await tester.enterText(find.widgetWithText(TextField, 'Fawran (QAR)'), '100');
+      await tester.pump();
+      return result;
+    }
+
+    testWidgets('an electronic split part asks for a reference and sends it', (tester) async {
+      final result = await openSplit(tester);
+      await tester.enterText(reference, 'FW-1');
+      await confirm(tester);
+      expect(result()?.paymentMethod, 'cash');
+      expect(result()?.paymentReference, 'FW-1');
+    });
+
+    testWidgets('the reference of a split stays optional', (tester) async {
+      final result = await openSplit(tester);
+      expect(reference, findsOneWidget);
+      await confirm(tester);
+      expect(result()?.paymentSplit, {'cash': '150', 'fawran': '100'});
+      expect(result()?.paymentReference, isNull);
+    });
+
+    testWidgets('split off again with Cash: no leftover reference', (tester) async {
+      final result = await openSplit(tester);
+      await tester.enterText(reference, 'FW-1');
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      expect(reference, findsNothing);
+      await confirm(tester);
+      expect(result()?.paymentSplit, isNull);
+      expect(result()?.paymentReference, isNull);
+    });
+
+    testWidgets('a refused method that is off is still offered after a change', (tester) async {
+      final result = await open(tester,
+          again: const ProofResult('p.jpg', collectedAmount: '250.00', paymentMethod: 'pos'));
+      await choose(tester, 'Cash');
+      expect(dropdown(tester).value, 'cash');
+      expect(choices(tester), ['Cash', 'Fawran', 'Card / POS']);
+      await choose(tester, 'Card / POS');
+      await confirm(tester);
+      expect(result()?.paymentMethod, 'pos');
+    });
+
+    testWidgets('a method the split does not know does not crash', (tester) async {
+      await open(tester,
+          again: const ProofResult('p.jpg',
+              collectedAmount: '250.00',
+              paymentMethod: 'new',
+              paymentSplit: {'cash': '150.00', 'bank': '60.00', 'new': '40.00'}));
+      expect(tester.takeException(), isNull);
+      expect(splitFields(tester), ['Cash (QAR)', 'Fawran (QAR)', 'Bank transfer (QAR)', 'new (QAR)']);
+      expect(find.textContaining('The split must add up'), findsNothing);
+    });
   });
 }
