@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
+import '../config/settle_methods.dart';
+import '../models/cod_pending.dart';
+import '../models/json_utils.dart';
 import '../services/api_service.dart';
 import '../state/cod_reconcile_provider.dart';
 import '../theme.dart';
+import '../widgets/cod_split_sheet.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
 
 /// Reconcile collected COD with the office: pick the tasks whose cash you are
-/// handing over, choose a payment method, and submit (single or bulk).
+/// handing over, choose a payment method, and submit (single or bulk). Money the
+/// customers paid electronically is listed too, but never handed in as cash.
 class CodReconcileScreen extends StatelessWidget {
   const CodReconcileScreen({super.key});
 
@@ -21,16 +26,10 @@ class CodReconcileScreen extends StatelessWidget {
   }
 }
 
-/// Payment methods valid for a single submit; `pos` is dropped for bulk.
-const _methodsSingle = ['cash', 'pos', 'fawran', 'bank', 'atm'];
-const _methodsBulk = ['cash', 'fawran', 'bank', 'atm'];
-const _methodNames = {
-  'cash': 'Cash',
-  'pos': 'Card / POS',
-  'fawran': 'Fawran',
-  'bank': 'Bank transfer',
-  'atm': 'ATM deposit',
-};
+String _methodName(String method) => kMethodNames[method] ?? method;
+
+/// 'Fawran QAR 200.00'.
+String _part(String method, String amount) => '${_methodName(method)} ${qar(amount)}';
 
 class _CodReconcileView extends StatefulWidget {
   const _CodReconcileView();
@@ -39,50 +38,84 @@ class _CodReconcileView extends StatefulWidget {
 }
 
 class _CodReconcileViewState extends State<_CodReconcileView> {
-  String _method = 'cash';
+  String _method = kEnabledSettleMethods.first;
 
-  List<String> get _methods =>
-      context.read<CodReconcileProvider>().selected.length > 1 ? _methodsBulk : _methodsSingle;
+  Future<bool> _ask({required String title, required String text, required String yes}) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(child: Text(text)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
+          ],
+        ),
+      ) ??
+      false;
 
-  /// Keeps the selected payment method valid for the current selection size,
-  /// so the chip row never shows nothing (or submits silently under cash).
-  void _onSelectionChanged(void Function() change) {
-    change();
-    if (!_methods.contains(_method)) setState(() => _method = 'cash');
-  }
+  void _say(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<void> _submit() async {
     final p = context.read<CodReconcileProvider>();
-    // A method invalid for the current selection size falls back to cash.
-    final method = _methods.contains(_method) ? _method : 'cash';
     final n = p.selected.length;
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Hand in ${qar(p.selectedAmount)}?'),
-        content: Text('$n order${n == 1 ? '' : 's'} \u00b7 ${_methodNames[method]}\n\n'
-            'Submit only what you have really given to the office. They check the amount before it is settled.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not yet')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes, submit')),
-        ],
-      ),
+    final owed = _owedToDriver(p.amountDue);
+    final sure = await _ask(
+      title: owed == null ? 'Hand in ${qar(p.amountDue)}?' : 'Submit this hand-in?',
+      text: [
+        '$n order${n == 1 ? '' : 's'} \u00b7 ${_methodName(_method)}',
+        if (p.split case final split?)
+          '${split.entries.map((e) => _part(e.key, e.value)).join(', ')}\n'
+              'The office can see this change.',
+        if (p.doorRefunds != '0.00') _refundsLine(p),
+        if (owed != null) 'The office owes you ${qar(owed)}.',
+        'Submit only what you have really given to the office. They check the amount before it is settled.',
+      ].join('\n\n'),
+      yes: 'Yes, submit',
     );
-    if (sure != true || !mounted) return;
-    final ok = await p.submitSelected(paymentMethod: method);
+    if (!sure || !mounted) return;
+    final ok = await p.submitSelected(paymentMethod: _method);
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    if (ok) {
-      final r = p.lastResult;
-      messenger.showSnackBar(SnackBar(
-        content: Text(r == null
-            ? 'COD submitted'
-            : 'Submitted ${qar(p.submittedAmount)} · ${r.tasksSettled} order(s). Waiting for the office to check it.'),
-      ));
-    } else {
-      messenger.showSnackBar(SnackBar(content: Text(p.error ?? 'Could not submit COD.')));
-    }
+    if (!ok) return _say(p.error ?? 'Could not submit COD.');
+    final paidOut = _owedToDriver(p.submittedAmount);
+    _say('${paidOut == null ? 'Submitted ${qar(p.submittedAmount)}' : 'Submitted. The office owes you ${qar(paidOut)}'}'
+        ' \u00b7 ${p.lastResult?.tasksSettled ?? n} order(s). Waiting for the office to check it.');
   }
+
+  Future<void> _confirm() async {
+    final p = context.read<CodReconcileProvider>();
+    final sure = await _ask(
+      title: 'Confirm electronic payments?',
+      text: 'No cash is handed in. This tells the office you checked the payments on this list.',
+      yes: 'Yes, confirm',
+    );
+    if (!sure || !mounted) return;
+    final ok = await p.confirmElectronic();
+    if (!mounted) return;
+    _say(ok
+        ? 'Electronic payments confirmed. Waiting for the office to check them.'
+        : p.error ?? 'Could not confirm the payments.');
+  }
+
+  Future<void> _editSplit(CodPendingTask t) async {
+    final p = context.read<CodReconcileProvider>();
+    final parts = await showCodSplitSheet(
+      context,
+      total: t.collectedTotal!,
+      parts: {'cash': p.cashOf(t), for (final l in p.legsOf(t)) l.method: l.amount},
+    );
+    if (parts == null || !mounted) return;
+    final problem = p.setSplit(parts);
+    if (problem != null) _say(problem);
+  }
+
+  /// The amount without its sign when the office has to pay the driver, else null.
+  static String? _owedToDriver(String amount) =>
+      amount.startsWith('-') ? amount.substring(1) : null;
+
+  static String _refundsLine(CodReconcileProvider p) =>
+      'Less refunds you paid at the door ${qar(p.doorRefunds)}';
 
   @override
   Widget build(BuildContext context) {
@@ -91,32 +124,35 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
     return Scaffold(
       appBar: AppBar(title: const Text('Settle COD')),
       // Pinned: the button and the amount stay in view however long the list is.
-      bottomNavigationBar: p.tasks.isEmpty
-          ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: FilledButton.icon(
-                  onPressed: (p.selected.isEmpty || p.isSubmitting) ? null : _submit,
-                  icon: p.isSubmitting
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.send),
-                  label: Text(p.selected.isEmpty
-                      ? 'Select orders to submit'
-                      : 'Submit ${qar(p.selectedAmount)}'),
-                ),
-              ),
-            ),
+      bottomNavigationBar: switch (p) {
+        _ when p.tasks.isNotEmpty => _bottomButton(
+            p,
+            icon: Icons.send,
+            label: p.selected.isEmpty
+                ? 'Select orders to submit'
+                : _owedToDriver(p.amountDue) != null
+                    ? 'Submit'
+                    : 'Submit ${qar(p.amountDue)}',
+            onPressed: p.selected.isEmpty ? null : _submit,
+          ),
+        _ when p.canConfirm => _bottomButton(
+            p,
+            icon: Icons.verified,
+            label: 'Confirm electronic payments',
+            onPressed: _confirm,
+          ),
+        _ => null,
+      },
       body: p.isLoading && p.tasks.isEmpty
           ? const SkeletonPage()
-          : p.error != null && p.tasks.isEmpty
+          : p.pending == null
               ? FleetEmpty(
                   icon: Icons.error_outline,
                   title: 'Could not load',
                   text: p.error,
                   action: FilledButton(onPressed: p.load, child: const Text('Retry')),
                 )
-              : p.tasks.isEmpty
+              : p.tasks.isEmpty && !p.canConfirm
                   ? const FleetEmpty(
                       icon: Icons.verified,
                       title: 'All COD settled',
@@ -127,86 +163,222 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                       child: ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
-                          FleetWalletCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text('Pending COD',
-                                    style: TextStyle(color: Colors.white60, fontSize: 12)),
-                                const SizedBox(height: 4),
-                                Text('${amount2(p.pending?.totalPendingCod ?? '0')} QAR',
-                                    style: const TextStyle(
-                                        color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                    '${p.selected.length} of ${p.tasks.length} selected · ${qar(p.selectedAmount)}',
-                                    style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
-                              ),
-                              TextButton(
-                                onPressed: () => _onSelectionChanged(
-                                    p.selected.length == p.tasks.length ? p.clearSelection : p.selectAll),
-                                child: Text(
-                                    p.selected.length == p.tasks.length ? 'Clear' : 'Select all'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          FleetCard(
-                            title: 'Orders with cash to hand in',
-                            icon: Icons.local_atm,
-                            child: Material(
-                              type: MaterialType.transparency,
-                              child: Column(
-                              children: [
-                                for (final t in p.tasks)
-                                  CheckboxListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    dense: true,
-                                    controlAffinity: ListTileControlAffinity.leading,
-                                    value: p.selected.contains(t.taskId),
-                                    onChanged: (_) => _onSelectionChanged(() => p.toggle(t.taskId)),
-                                    title: Text(t.customerName ?? t.taskNumber,
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w600, fontSize: 14)),
-                                    subtitle: Text(
-                                        [t.orderNumber ?? t.taskNumber, dateTimeShort(t.codCollectedAt)]
-                                            .where((s) => s.isNotEmpty)
-                                            .join(' · '),
-                                        style: const TextStyle(fontSize: 12, color: EzzyColors.grey500)),
-                                    secondary: Text('${amount2(t.codCollectedAmount)} QAR',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700, color: context.ez.textStrong)),
-                                  ),
-                              ],
-                            ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          FleetCard(
-                            title: 'Payment method',
-                            icon: Icons.account_balance_wallet,
-                            child: Wrap(
-                              spacing: 8,
-                              children: [
-                                for (final m in _methods)
-                                  ChoiceChip(
-                                    label: Text(_methodNames[m]!),
-                                    selected: _method == m,
-                                    onSelected: (_) => setState(() => _method = m),
-                                  ),
-                              ],
-                            ),
-                          ),
+                          if (p.tasks.isNotEmpty) ..._cashCards(p),
+                          if (p.electronicItems.isNotEmpty) _ElectronicCard(p),
+                          if (p.tasks.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            _methodCard(),
+                          ],
                           const SizedBox(height: 8),
                         ],
                       ),
                     ),
+    );
+  }
+
+  Widget _bottomButton(CodReconcileProvider p,
+          {required IconData icon, required String label, VoidCallback? onPressed}) =>
+      SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton.icon(
+            // Off while the list reloads too: the figures are about to change.
+            onPressed: p.isBusy ? null : onPressed,
+            icon: p.isSubmitting
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : Icon(icon),
+            label: Text(label),
+          ),
+        ),
+      );
+
+  List<Widget> _cashCards(CodReconcileProvider p) {
+    final ez = context.ez;
+    final all = p.selected.length == p.tasks.length;
+    return [
+      FleetWalletCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Pending COD', style: TextStyle(color: Colors.white60, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text('${amount2(p.pending?.totalPendingCod ?? '0')} QAR',
+                style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: Text('${p.selected.length} of ${p.tasks.length} selected · ${qar(p.selectedAmount)}',
+                style: TextStyle(color: ez.textMuted, fontSize: 13)),
+          ),
+          TextButton(
+            onPressed: all ? p.clearSelection : p.selectAll,
+            child: Text(all ? 'Clear' : 'Select all'),
+          ),
+        ],
+      ),
+      if (p.doorRefunds != '0.00')
+        Text(_refundsLine(p),
+            style: TextStyle(color: ez.textStrong, fontSize: 13, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 4),
+      FleetCard(
+        title: 'Orders with cash to hand in',
+        icon: Icons.local_atm,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final t in p.tasks) ...[
+                _taskRow(p, t),
+                if (p.splitTask == t) _splitActions(p, t),
+              ],
+            ],
+          ),
+        ),
+      ),
+      const SizedBox(height: 16),
+    ];
+  }
+
+  Widget _taskRow(CodReconcileProvider p, CodPendingTask t) {
+    final ez = context.ez;
+    final cash = p.cashOf(t);
+    final muted = TextStyle(fontSize: 12, color: ez.textMuted);
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: p.selected.contains(t.taskId),
+      onChanged: (_) => p.toggle(t.taskId),
+      // Side by side when they fit; large text puts the amount under the name.
+      title: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 8,
+          children: [
+            Text(t.customerName ?? t.taskNumber,
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            Text('${amount2(cash)} QAR',
+                style: TextStyle(fontWeight: FontWeight.w700, color: ez.textStrong)),
+          ],
+        ),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+              [t.orderNumber ?? t.taskNumber, dateTimeShort(t.codCollectedAt)]
+                  .where((s) => s.isNotEmpty)
+                  .join(' · '),
+              style: muted),
+          for (final l in p.legsOf(t)) Text('${_part(l.method, l.amount)} already paid', style: muted),
+          if (t.needsHandin == true && !aboveZero(cash)) Text('Refunded: submit to close', style: muted),
+        ],
+      ),
+    );
+  }
+
+  Widget _splitActions(CodReconcileProvider p, CodPendingTask t) => Wrap(
+        spacing: 8,
+        children: [
+          TextButton.icon(
+            onPressed: p.isBusy ? null : () => _editSplit(t),
+            icon: const Icon(Icons.call_split, size: 18),
+            label: const Text('Customer paid part electronically'),
+          ),
+          if (p.split != null)
+            TextButton.icon(
+              onPressed: p.isBusy ? null : p.clearSplit,
+              icon: const Icon(Icons.undo, size: 18),
+              label: const Text('Undo'),
+            ),
+        ],
+      );
+
+  Widget _methodCard() => FleetCard(
+        title: 'Payment method',
+        icon: Icons.account_balance_wallet,
+        child: Wrap(
+          spacing: 8,
+          children: [
+            for (final m in kEnabledSettleMethods)
+              ChoiceChip(
+                label: Text(_methodName(m)),
+                selected: _method == m,
+                onSelected: (_) => setState(() => _method = m),
+              ),
+          ],
+        ),
+      );
+}
+
+/// What the customers paid electronically: for the driver to check, not to pick.
+/// Every hand-in closes all of it.
+class _ElectronicCard extends StatelessWidget {
+  const _ElectronicCard(this.p);
+  final CodReconcileProvider p;
+
+  @override
+  Widget build(BuildContext context) {
+    final ez = context.ez;
+    final strong = TextStyle(fontWeight: FontWeight.w700, color: ez.textStrong);
+    final muted = TextStyle(fontSize: 12.5, color: ez.textMuted);
+    return FleetCard(
+      title: 'Already paid electronically',
+      icon: Icons.credit_score,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final i in p.electronicItems)
+            MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(i.customerName ?? i.orderNumber ?? i.taskNumber ?? 'Payment',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600, fontSize: 14, color: ez.textStrong)),
+                    Text(
+                        [i.orderNumber ?? i.taskNumber ?? '', dateTimeShort(i.collectedAt)]
+                            .where((s) => s.isNotEmpty)
+                            .join(' · '),
+                        style: muted),
+                    for (final l in i.legs)
+                      Text(
+                          [
+                            _part(l.method, l.amount),
+                            if (l.reference.isNotEmpty) 'Ref ${l.reference}',
+                          ].join(' · '),
+                          style: TextStyle(fontSize: 13, color: ez.textStrong)),
+                  ],
+                ),
+              ),
+            ),
+          Divider(height: 1, color: ez.surfaceBorder),
+          const SizedBox(height: 12),
+          for (final e in p.electronicTotals.entries)
+            if (sumMoney([e.value]) != '0.00')
+              MergeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(children: [
+                    Expanded(child: Text('Total ${_methodName(e.key)}', style: strong)),
+                    const SizedBox(width: 8),
+                    Text('${amount2(e.value)} QAR', style: strong),
+                  ]),
+                ),
+              ),
+          const SizedBox(height: 8),
+          Text('These go to the office with your next hand-in. Check them against your orders.',
+              style: muted),
+        ],
+      ),
     );
   }
 }

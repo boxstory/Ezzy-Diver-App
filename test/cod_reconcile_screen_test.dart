@@ -1,15 +1,65 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:ezzy_delivery/models/cod_submit_result.dart';
+import 'package:ezzy_delivery/services/api_exception.dart';
 import 'package:ezzy_delivery/services/api_service.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/screens/cod_reconcile_screen.dart';
+import 'package:ezzy_delivery/theme.dart';
+
+import 'cod_office_fake.dart';
 
 void main() {
   Widget wrap(ApiService api) => Provider<ApiService>.value(
         value: api,
         child: const MaterialApp(home: CodReconcileScreen()),
       );
+
+  /// Opens the screen on a page tall enough to build every card.
+  Future<void> open(WidgetTester tester, ApiService api,
+      {double width = 400, double textScale = 1, ThemeData? theme}) async {
+    tester.view.physicalSize = Size(width, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(Provider<ApiService>.value(
+      value: api,
+      child: MaterialApp(
+        theme: theme ?? ezzyTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: const CodReconcileScreen(),
+      ),
+    ));
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+  }
+
+  Future<void> tap(WidgetTester tester, Finder f) async {
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tick(WidgetTester tester, String customer) =>
+      tap(tester, find.widgetWithText(CheckboxListTile, customer));
+
+  Finder inRow(String customer, String text) => find.descendant(
+      of: find.widgetWithText(CheckboxListTile, customer), matching: find.text(text));
+
+  Finder inDialog(Pattern text) =>
+      find.descendant(of: find.byType(AlertDialog), matching: find.textContaining(text));
+
+  final splitButton = find.text('Customer paid part electronically');
+  Finder field(String label) => find.widgetWithText(TextField, label);
+  FilledButton save(WidgetTester tester) =>
+      tester.widget(find.widgetWithText(FilledButton, 'Save'));
+
+  Future<void> enterSplit(WidgetTester tester, String cash, String fawran) async {
+    await tester.enterText(field('Cash'), cash);
+    await tester.enterText(field('Fawran'), fawran);
+    await tester.pumpAndSettle();
+  }
 
   testWidgets('lists pending COD tasks and a submit action', (tester) async {
     await tester.pumpWidget(wrap(MockApiService()));
@@ -18,7 +68,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Settle COD'), findsOneWidget);
-    expect(find.text('Michael Davis'), findsOneWidget);
+    expect(find.text('Michael Davis'), findsWidgets);
     expect(find.text('Sara Hassan'), findsOneWidget);
     expect(find.text('Select orders to submit'), findsOneWidget);
   });
@@ -47,28 +97,262 @@ void main() {
     expect(find.text('All COD settled'), findsOneWidget);
   });
 
-  testWidgets('switching single→bulk resets the payment method to a valid one', (tester) async {
-    await tester.pumpWidget(wrap(MockApiService()));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-
-    // Select one task, then pick POS (valid only for a single submit).
-    await tester.tap(find.byType(CheckboxListTile).first);
-    await tester.pump();
-    final pos = find.widgetWithText(ChoiceChip, 'Card / POS');
-    await tester.ensureVisible(pos);
-    await tester.pump();
-    await tester.tap(pos);
-    await tester.pump();
-
-    // Add a second task → bulk; POS is no longer offered.
-    await tester.tap(find.text('Select all'));
-    await tester.pump();
-    expect(find.widgetWithText(ChoiceChip, 'Card / POS'), findsNothing);
-
-    // The selected method must remain truthful: Cash is now selected.
-    final cash = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Cash'));
-    expect(cash.selected, isTrue);
+  testWidgets('one order and many are offered the same methods', (tester) async {
+    final office = FakeOffice({'tasks': [codTask(1), codTask(2)]});
+    await open(tester, office);
+    List<String> offered() => [
+          for (final c in tester.widgetList<ChoiceChip>(find.byType(ChoiceChip)))
+            (c.label as Text).data!,
+        ];
+    await tick(tester, 'Customer 1');
+    expect(offered(), ['Cash', 'Fawran', 'Bank transfer']);
+    await tap(tester, find.widgetWithText(ChoiceChip, 'Bank transfer'));
+    await tap(tester, find.text('Select all'));
+    expect(offered(), ['Cash', 'Fawran', 'Bank transfer']);
+    await tap(tester, find.text('Submit QAR 1,000.00'));
+    expect(inDialog('2 orders · Bank transfer'), findsOneWidget);
+    await tap(tester, find.text('Yes, submit'));
+    expect(office.sent.single, {'many': [1, 2], 'method': 'bank'});
   });
+
+  testWidgets('the demo figures agree on this screen', (tester) async {
+    await open(tester, MockApiService());
+    expect(find.text('300.50 QAR'), findsOneWidget); // Pending COD
+    expect(inRow('Michael Davis', '100.00 QAR'), findsOneWidget);
+    expect(inRow('Michael Davis', 'Card / POS QAR 20.00 already paid'), findsOneWidget);
+    expect(inRow('Sara Hassan', '200.50 QAR'), findsOneWidget);
+    await tap(tester, find.text('Select all'));
+    expect(find.text('2 of 2 selected · QAR 300.50'), findsOneWidget);
+    expect(find.text('Submit QAR 300.50'), findsOneWidget);
+  });
+
+  testWidgets('a refunded cash job stays, to be closed at 0.00', (tester) async {
+    final office = FakeOffice({'tasks': [codTask(1, cash: '0.00')]});
+    await open(tester, office);
+    expect(inRow('Customer 1', 'Refunded: submit to close'), findsOneWidget);
+    await tick(tester, 'Customer 1');
+    expect(splitButton, findsNothing);
+    await tap(tester, find.text('Submit QAR 0.00'));
+    await tap(tester, find.text('Yes, submit'));
+    expect(office.sent.single['one'], 1);
+  });
+
+  testWidgets('electronic payments are listed read-only, switched-off methods too', (tester) async {
+    await open(
+        tester,
+        FakeOffice({
+          'tasks': [codTask(1)],
+          'electronic_items': [
+            codPaid(8, {'pos': '20.00', 'link': '30.00'}),
+            codPaid(9, {'fawran': '75.00'}, reference: 'FW-9'),
+          ],
+          'electronic_totals': {
+            'fawran': '75.00', 'link': '30.00', 'card': '20.00', 'bank': '0.00', 'atm': '0.00',
+          },
+        }));
+    expect(find.text('Already paid electronically'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsOneWidget);
+    expect(find.text('Card / POS QAR 20.00'), findsOneWidget);
+    expect(find.text('Payment link QAR 30.00'), findsOneWidget);
+    expect(find.text('Fawran QAR 75.00 · Ref FW-9'), findsOneWidget);
+    expect(find.text('Total Card / POS'), findsOneWidget);
+    expect(find.text('Total Payment link'), findsOneWidget);
+    expect(find.text('Total Fawran'), findsOneWidget);
+    expect(find.text('Total Bank transfer'), findsNothing);
+    expect(
+        find.text('These go to the office with your next hand-in. Check them against your orders.'),
+        findsOneWidget);
+  });
+
+  testWidgets('door refunds come off the button and the dialog', (tester) async {
+    final office = FakeOffice({'door_refunds': '50.00', 'tasks': [codTask(1)]},
+        result: const CodSubmitResult(tasksSettled: 1, cashSubmitted: '449.50'));
+    await open(tester, office);
+    expect(find.text('Less refunds you paid at the door QAR 50.00'), findsOneWidget);
+    await tick(tester, 'Customer 1');
+    await tap(tester, find.text('Submit QAR 450.00'));
+    expect(inDialog('Hand in QAR 450.00?'), findsOneWidget);
+    expect(inDialog('Less refunds you paid at the door QAR 50.00'), findsOneWidget);
+    await tap(tester, find.text('Yes, submit'));
+    expect(find.textContaining('Submitted QAR 449.50'), findsOneWidget); // the server's figure
+  });
+
+  testWidgets('refunds above the cash: the office owes the driver', (tester) async {
+    await open(tester, FakeOffice({'door_refunds': '600.00', 'tasks': [codTask(1)]}));
+    await tick(tester, 'Customer 1');
+    await tap(tester, find.widgetWithText(FilledButton, 'Submit'));
+    expect(inDialog('The office owes you QAR 100.00.'), findsOneWidget);
+    expect(inDialog('QAR -'), findsNothing);
+    await tap(tester, find.text('Yes, submit'));
+    expect(find.textContaining('The office owes you QAR 100.00'), findsOneWidget);
+  });
+
+  testWidgets('a split changes the row, the button, the dialog and what is sent', (tester) async {
+    final office = FakeOffice({'tasks': [codTask(1), codTask(2)]});
+    await open(tester, office);
+    expect(splitButton, findsNothing);
+    await tick(tester, 'Customer 1');
+    await tap(tester, splitButton);
+    expect(find.text('Total to match QAR 500.00'), findsOneWidget);
+    expect(save(tester).onPressed, isNull); // nothing electronic yet
+
+    await enterSplit(tester, '300', '150');
+    expect(find.text('Left QAR 50.00'), findsOneWidget);
+    expect(save(tester).onPressed, isNull);
+    await enterSplit(tester, '300', '250');
+    expect(find.text('Too much by QAR 50.00'), findsOneWidget);
+    expect(save(tester).onPressed, isNull);
+    await enterSplit(tester, '0', '500');
+    expect(find.text('The cash part must be more than zero.'), findsOneWidget);
+    expect(save(tester).onPressed, isNull);
+    await enterSplit(tester, '299.999', '200.001');
+    expect(find.text('Use a number like 250.00'), findsNWidgets(2));
+    expect(save(tester).onPressed, isNull);
+
+    await enterSplit(tester, '300', '200');
+    await tap(tester, find.text('Save'));
+    expect(inRow('Customer 1', '300.00 QAR'), findsOneWidget);
+    expect(inRow('Customer 1', 'Fawran QAR 200.00 already paid'), findsOneWidget);
+    await tap(tester, find.text('Submit QAR 300.00'));
+    expect(inDialog('Hand in QAR 300.00?'), findsOneWidget);
+    expect(inDialog('Cash QAR 300.00, Fawran QAR 200.00'), findsOneWidget);
+    expect(inDialog('The office can see this change.'), findsOneWidget);
+    await tap(tester, find.text('Yes, submit'));
+    expect(office.sent.single, {
+      'one': 1, 'method': 'cash', 'split': {'cash': '300.00', 'fawran': '200.00'},
+    });
+  });
+
+  testWidgets('a split can be undone, and goes when another order is ticked', (tester) async {
+    final office = FakeOffice({'tasks': [codTask(1), codTask(2)]});
+    await open(tester, office);
+    await tick(tester, 'Customer 1');
+    Future<void> split() async {
+      await tap(tester, splitButton);
+      await enterSplit(tester, '300', '200');
+      await tap(tester, find.text('Save'));
+      expect(find.text('Submit QAR 300.00'), findsOneWidget);
+    }
+
+    await split();
+    await tap(tester, find.text('Undo'));
+    expect(find.text('Submit QAR 500.00'), findsOneWidget);
+    await split();
+    await tick(tester, 'Customer 2');
+    expect(splitButton, findsNothing);
+    await tap(tester, find.text('Submit QAR 1,000.00'));
+    expect(inDialog('The office can see this change.'), findsNothing);
+    await tap(tester, find.text('Yes, submit'));
+    expect(office.sent.single, {'many': [1, 2], 'method': 'cash'});
+  });
+
+  testWidgets('a switched-off part is shown, kept and sent with the split', (tester) async {
+    final office = FakeOffice({
+      'tasks': [codTask(1, cash: '300.00', legs: {'pos': '200.00'})],
+    });
+    await open(tester, office);
+    await tick(tester, 'Customer 1');
+    await tap(tester, splitButton);
+    expect(field('Card / POS'), findsNothing);
+    expect(find.text('Card / POS QAR 200.00'), findsOneWidget);
+    expect(tester.widget<TextField>(field('Cash')).controller!.text, '300.00');
+
+    // Saved unchanged: nothing to tell the office.
+    await tap(tester, find.text('Save'));
+    expect(find.text('Undo'), findsNothing);
+
+    await tap(tester, splitButton);
+    await enterSplit(tester, '250', '50');
+    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Submit QAR 250.00'));
+    expect(inDialog('Cash QAR 250.00, Fawran QAR 50.00, Card / POS QAR 200.00'), findsOneWidget);
+    await tap(tester, find.text('Yes, submit'));
+    expect(office.sent.single['split'], {'cash': '250.00', 'fawran': '50.00', 'pos': '200.00'});
+  });
+
+  testWidgets('only electronic payments: confirms them, no cash handed in', (tester) async {
+    await open(tester, MockApiService(cashPending: false));
+    expect(find.text('All COD settled'), findsNothing);
+    expect(find.text('Fawran QAR 75.00 · Ref FW-011'), findsOneWidget);
+    await tap(tester, find.widgetWithText(FilledButton, 'Confirm electronic payments'));
+    expect(inDialog('No cash is handed in'), findsOneWidget);
+    await tester.tap(find.text('Yes, confirm'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 400));
+    expect(find.text('All COD settled'), findsOneWidget);
+    expect(find.textContaining('Electronic payments confirmed'), findsOneWidget);
+  });
+
+  testWidgets('a refusal is shown as the server sent it', (tester) async {
+    const refusal = ApiException(ApiErrorKind.validation, 'Submit your cash jobs first: T4.', statusCode: 400);
+    final office = FakeOffice({
+      'tasks': [],
+      'electronic_items': [
+        codPaid(9, {'fawran': '75.00'}),
+      ],
+    }, refusal: refusal);
+    await open(tester, office);
+    await tap(tester, find.text('Confirm electronic payments'));
+    await tap(tester, find.text('Yes, confirm'));
+    expect(find.text('Submit your cash jobs first: T4.'), findsOneWidget);
+    expect(find.text('Already paid electronically'), findsOneWidget);
+    expect(find.text('Could not load'), findsNothing);
+  });
+
+  testWidgets('a list that did not load never says settled or offers to confirm', (tester) async {
+    await open(tester, FakeOffice({'tasks': []})..loadError = const ApiException(ApiErrorKind.network, ''));
+    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Confirm electronic payments'), findsNothing);
+    expect(find.text('All COD settled'), findsNothing);
+  });
+
+  testWidgets('an older backend looks and submits as before', (tester) async {
+    final office = FakeOffice({
+      'total_pending_cod': '120.00',
+      'tasks': [codTask(1, collected: '120.00', cash: null, total: null, needsHandin: null)],
+    });
+    await open(tester, office);
+    expect(inRow('Customer 1', '120.00 QAR'), findsOneWidget);
+    expect(find.text('Already paid electronically'), findsNothing);
+    expect(find.textContaining('Less refunds'), findsNothing);
+    await tick(tester, 'Customer 1');
+    expect(splitButton, findsNothing);
+    await tap(tester, find.text('Submit QAR 120.00'));
+    await tap(tester, find.text('Yes, submit'));
+    expect(office.sent.single, {'one': 1, 'method': 'cash', 'split': null});
+    expect(find.textContaining('Submitted QAR 120.00'), findsOneWidget);
+  });
+
+  for (final (name, theme) in [('light', ezzyTheme), ('dark', ezzyDarkTheme)]) {
+    testWidgets('fits a small phone with large text, $name', (tester) async {
+      final paid = [
+        codPaid(1, {'pos': '10200.00'}, reference: 'REFERENCE-0123456789'),
+        codPaid(9, {'fawran': '10075.00'}),
+      ];
+      final office = FakeOffice({
+        'total_pending_cod': '12300.00',
+        'door_refunds': '1050.00',
+        'tasks': [
+          codTask(1, customer: 'A customer with quite a long name', cash: '12300.00',
+              total: '22500.00', legs: {'pos': '10200.00'}),
+        ],
+        'electronic_items': paid,
+        'electronic_totals': {'fawran': '10075.00', 'card': '10200.00'},
+      }, after: {
+        'electronic_items': paid,
+        'electronic_totals': {'fawran': '10075.00', 'card': '10200.00'},
+      });
+      await open(tester, office, width: 320, textScale: 1.3, theme: theme);
+      await tap(tester, find.text('Select all'));
+      await tap(tester, splitButton);
+      await enterSplit(tester, '12000', '200');
+      await enterSplit(tester, '12000.999', '300');
+      await enterSplit(tester, '12000', '300');
+      await tap(tester, find.text('Save'));
+      expect(find.text('Undo'), findsOneWidget);
+      await tap(tester, find.text('Submit QAR 10,950.00'));
+      await tap(tester, find.text('Yes, submit'));
+      await tap(tester, find.text('Confirm electronic payments')); // overflow would throw
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+  }
 }
