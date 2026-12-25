@@ -5,6 +5,8 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- backend(cod): a single COD hand-in can say which part was cash and which was electronic; only the cash is
+  deposited and the change goes on the order history (backend repo, up to commit `7fde8d1c`). Not in the app yet.
 - backend(cod): the pending COD list (`driver/cod/pending/`) now gives each job's cash part and lists
   every Fawran, link and card payment since the last hand-in, with totals (backend repo, commits `618c8a34`,
   `306485e9`). The app does not show them yet.
