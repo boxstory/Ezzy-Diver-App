@@ -331,6 +331,7 @@ class MockApiService implements ApiService {
       'customer_name': 'Michael Davis', 'cod_collected_amount': '120.00',
       'cod_collected_at': '2026-12-20T08:10:00Z',
       'payment_method': 'split', 'cash_amount': '100.00',
+      'needs_handin': true,
       'legs': [
         {'method': 'pos', 'amount': '20.00', 'reference': ''},
       ],
@@ -340,6 +341,7 @@ class MockApiService implements ApiService {
       'customer_name': 'Sara Hassan', 'cod_collected_amount': '200.50',
       'cod_collected_at': '2026-12-20T09:25:00Z',
       'payment_method': 'cash', 'cash_amount': '200.50', 'legs': [],
+      'needs_handin': true,
     },
   ];
 
@@ -456,8 +458,9 @@ class MockApiService implements ApiService {
       final i = _pendingCod.indexWhere((t) => t['task_id'] == id);
       if (i != -1) settled.add(_pendingCod.removeAt(i));
     }
-    final totals = _electronicTotals();
-    _electronicItems.clear();
+    // Nothing handed in closes nothing.
+    final totals = settled.isEmpty ? <String, String>{} : _electronicTotals();
+    if (settled.isNotEmpty) _electronicItems.clear();
     return CodSubmitResult.bulk({
       'transaction_code': 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}',
       'submitted_amount': sumMoney(settled.map((t) => t['cod_collected_amount'] as String)),
@@ -475,6 +478,11 @@ class MockApiService implements ApiService {
     await _delay(400);
     if (_totalPendingCod() != '0.00') {
       throw const ApiException(ApiErrorKind.validation, 'Hand in your cash first', statusCode: 400);
+    }
+    if (_electronicItems.isEmpty) {
+      throw const ApiException(ApiErrorKind.validation,
+          'There is no electronic money to confirm since your last hand-in.',
+          statusCode: 400);
     }
     final totals = _electronicTotals();
     _electronicItems.clear();

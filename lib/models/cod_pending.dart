@@ -113,6 +113,10 @@ class CodPendingTask {
 
   /// The cash still to hand in for this job; null from an older backend.
   final String? cashAmount;
+
+  /// True when the job had a cash part before refunds, so it must be handed in
+  /// even at 0.00; null when the server did not say.
+  final bool? needsHandin;
   final String? paymentMethod;
 
   /// The non-cash part(s); empty for plain cash.
@@ -126,6 +130,7 @@ class CodPendingTask {
     this.codCollectedAmount = '0',
     this.codCollectedAt,
     this.cashAmount,
+    this.needsHandin,
     this.paymentMethod,
     this.legs = const [],
   });
@@ -138,6 +143,7 @@ class CodPendingTask {
         codCollectedAmount: amount,
         codCollectedAt: codCollectedAt,
         cashAmount: cashAmount,
+        needsHandin: needsHandin,
         paymentMethod: paymentMethod,
         legs: legs,
       );
@@ -150,6 +156,7 @@ class CodPendingTask {
         codCollectedAmount: jmoney(j['cod_collected_amount']),
         codCollectedAt: jdate(j['cod_collected_at']),
         cashAmount: jmoneyOrNull(j['cash_amount']),
+        needsHandin: switch (j['needs_handin']) { final bool b => b, _ => null },
         paymentMethod: jstrOrNull(j['payment_method']),
         legs: CodLeg.listFromJson(j['legs']),
       );

@@ -129,6 +129,17 @@ void main() {
     expect(task.legs.single.method, 'pos');
   });
 
+  test('needs_handin is a bool or nothing, and survives withAmount', () {
+    CodPendingTask task(Object? v) =>
+        CodPendingTask.fromJson({'task_id': 1, 'needs_handin': v});
+    expect(task(true).needsHandin, isTrue);
+    expect(task(false).needsHandin, isFalse);
+    for (final v in [null, 'true', 1]) {
+      expect(task(v).needsHandin, isNull);
+    }
+    expect(task(true).withAmount('0.00').needsHandin, isTrue);
+  });
+
   test('a submit result carries the cash and electronic parts', () {
     final single = CodSubmitResult.single({
       'cod_amount': '500.00',

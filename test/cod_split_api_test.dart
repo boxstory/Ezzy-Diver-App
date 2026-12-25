@@ -129,6 +129,7 @@ void main() {
       expect(sumMoney([mixed.cashAmount!, mixed.legs.single.amount]),
           sumMoney([mixed.codCollectedAmount]));
       expect(p.tasks.every((t) => t.cashAmount != null), isTrue);
+      expect(p.tasks.every((t) => t.needsHandin == true), isTrue);
       expect(p.totalPendingCod, sumMoney(p.tasks.map((t) => t.cashAmount!)));
 
       final ids = p.tasks.map((t) => t.taskId).toSet();
@@ -183,14 +184,23 @@ void main() {
       expect((await api.getPendingCod()).electronicItems, isNotEmpty);
     });
 
-    test('confirmElectronic records a hand-in of 0.00 once no cash is pending', () async {
+    test('confirmElectronic refuses when there is no electronic money', () async {
+      // Handing in the cash also closes the electronic payments.
       for (final t in (await api.getPendingCod()).tasks) {
         await api.submitCod(t.taskId);
       }
-      final res = await api.confirmElectronic();
-      expect(res.cashSubmitted, '0.00');
-      expect(res.transactionCode, isNotEmpty);
-      expect((await api.getPendingCod()).electronicItems, isEmpty);
+      await expectLater(
+          api.confirmElectronic(),
+          throwsA(isA<ApiException>()
+              .having((e) => e.kind, 'kind', ApiErrorKind.validation)
+              .having((e) => e.message, 'message', contains('no electronic money'))));
+    });
+
+    test('a bulk submit that matches no job leaves the electronic items', () async {
+      final res = await api.submitCodBulk([999]);
+      expect(res.tasksSettled, 0);
+      expect(res.electronicTotals, isEmpty);
+      expect((await api.getPendingCod()).electronicItems, hasLength(2));
     });
   });
 }
