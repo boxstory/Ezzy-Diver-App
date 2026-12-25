@@ -5,6 +5,13 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- feat(cod): the Settle COD screen shows the cash to hand in and the electronic payments together, can split one
+  order into cash and Fawran, and can confirm electronic payments when no cash is held (commits `f17f7b9`,
+  `df76aa1`, `d8de587`). Card, payment link and ATM cannot be chosen yet. Not tried on a device yet.
+- backend(cod): a transaction's detail now carries a statement for a COD hand-in: cash orders, electronic
+  payments, adjustment and total (backend repo, commit `f67f9033`). Not in the app yet.
+- backend(cod): the pending COD list says which jobs still need handing in and which door refunds the next
+  hand-in takes off (backend repo, commit `726fc26c`).
 - feat(cod): the app can read and send the cash and electronic parts of a COD hand-in (models and API services;
   commits `5fd99fd` to `b3dd672`). The screens do not use it yet.
 - backend(cod): the office Cash Ledger and Collect COD lists show the Fawran, link and card money each hand-in
