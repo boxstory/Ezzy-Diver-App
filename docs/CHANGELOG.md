@@ -12,6 +12,20 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
   full-bleed `ic_launcher.png` / new `ic_launcher_round.png` for all densities, the
   `ic_launcher_background` colour resource, and `android:roundIcon` in the manifest. Native change —
   needs a full rebuild/reinstall to show.
+- brand(logo): in-app logo (`assets/images/ezzygo_logo.png`, shown on login/splash/tasks via the
+  `EzzyLogo` widget) was the old art with **opaque white corners**, so on the navy login/splash
+  background it rendered as a white box around the yellow circle. Replaced it with the new
+  transparent-corner logo from `ezzygo_logo_2027.png`, so only the yellow circle shows and blends
+  into the background.
+- brand(icon): regenerated the **iOS** app icon set (opaque, full-bleed brand yellow + bag, for
+  iOS's own rounded mask) and the **web** favicon / PWA icons (transparent for standard, full-bleed
+  yellow for maskable) from the same new logo so every surface matches.
+- brand(splash): fixed the Android 12+ cold-start splash cropping the logo. Android 12 (API 31+)
+  shows its own system splash using the app icon and only displays the inner ~2/3 of an adaptive
+  icon, which clipped the bag. Added `values-v31/styles.xml` overriding `LaunchTheme` with
+  `windowSplashScreenBackground` = navy `#001F3F` (matching the Flutter `EzzySplash`) and
+  `windowSplashScreenAnimatedIcon` = new `@drawable/splash_icon` (logo sized to the splash safe
+  zone, all densities). Pre-31 keeps the existing `launch_background`.
 - fix(duty): Hub pickups is now locked off duty. Previously the Hub pickups flow (opened from Home) and
   its Accept/advance-batch actions were not duty-gated, so an off-duty driver could still open it and
   progress a batch — inconsistent with "deliveries are locked". The Home "Hub pickups" tap now runs
