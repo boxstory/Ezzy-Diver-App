@@ -5,8 +5,13 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- fix(auth): the 30-minute idle logout now counts touches anywhere in the app, including pages, sheets
+  and dialogs opened over the tabs; before, a driver using one of those could be signed out mid-use.
+  The 30 minutes is unchanged. `lib/screens/home_shell.dart`, `test/idle_logout_test.dart`.
 - backend(cod): added the `link` (Payment link) electronic payment method, accepted at door close-out
   and never counted as driver cash on the task (backend repo, commit `6945c7d0`).
+- backend(cod): the running COD ledger now keeps payment-link money on its own balance (`cod_link_after`)
+  instead of booking it as cash or losing it in a split (backend repo, commit `d322324b`, migration 0083).
 - brand(icon): app launcher icon rebuilt from `ezzygo_logo_2027.png` as a proper Android adaptive
   icon so the round/circle icon fills edge-to-edge with brand yellow (`#F9DC0B`) — no more white
   space around the circle. Added `mipmap-anydpi-v26/ic_launcher.xml` + `ic_launcher_round.xml`
