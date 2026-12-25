@@ -115,22 +115,25 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
     if (problem != null) _say(problem);
   }
 
-  /// Makes a [change] to the ticked orders. Every change drops a saved split, and its
-  /// electronic part would then be handed in as cash, so the driver is asked first.
-  Future<void> _changeSelection(void Function() change) async {
+  /// Before anything that drops a saved split: its electronic part would then be
+  /// handed in as cash, so the driver is asked first. False keeps the split.
+  Future<bool> _mayDropSplit() async {
     final p = context.read<CodReconcileProvider>();
-    if (p.split != null) {
-      final t = p.splitTask;
-      final sure = await _ask(
-        title: 'Remove the split?',
-        text: 'This removes the split on order ${t?.orderNumber ?? t?.taskNumber ?? ''}. '
-            'It goes back to how the payment was recorded.',
-        yes: 'Remove split',
-        no: 'Keep split',
-      );
-      if (!sure || !mounted) return;
-    }
-    change();
+    if (p.split == null) return true;
+    final t = p.splitTask;
+    final sure = await _ask(
+      title: 'Remove the split?',
+      text: 'This removes the split on order ${t?.orderNumber ?? t?.taskNumber ?? ''}. '
+          'It goes back to how the payment was recorded.',
+      yes: 'Remove split',
+      no: 'Keep split',
+    );
+    return sure && mounted;
+  }
+
+  /// Makes a [change] to the ticked orders. Every change drops a saved split.
+  Future<void> _changeSelection(void Function() change) async {
+    if (await _mayDropSplit()) change();
   }
 
   /// The amount without its sign when the office has to pay the driver, else null.
@@ -203,6 +206,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                           icon: Icons.error_outline,
                           title: 'Not all settled',
                           text: _openCash(p, 'Not settled yet'),
+                          action: FilledButton(onPressed: p.load, child: const Text('Refresh')),
                         )
                       : const FleetEmpty(
                           icon: Icons.verified,
@@ -211,7 +215,7 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                         )
                   : RefreshIndicator(
                       onRefresh: () async {
-                        if (!p.isBusy) await p.load();
+                        if (!p.isBusy && await _mayDropSplit()) await p.load();
                       },
                       child: ListView(
                         padding: const EdgeInsets.all(16),

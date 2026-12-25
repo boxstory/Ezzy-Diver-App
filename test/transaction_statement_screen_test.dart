@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:ezzy_delivery/models/driver_profile.dart';
 import 'package:ezzy_delivery/screens/transaction_detail_screen.dart';
 import 'package:ezzy_delivery/services/api_service.dart';
+import 'package:ezzy_delivery/services/cod_slip_share.dart';
 import 'package:ezzy_delivery/theme.dart';
 
 import 'cod_statement_fake.dart';
@@ -78,7 +81,7 @@ void main() {
     expect(find.text('Electronic payments confirmed'), findsOneWidget);
     expect(find.text('COD Deposit to Admin'), findsNothing);
     expect(find.text('Cash handed in'), findsNothing);
-    expect(find.textContaining('0.00 QAR'), isNot(findsNothing));
+    expect(find.text('1,180.50 QAR'), findsNWidgets(2)); // on top and as the total
     expect(find.text('+0.00 QAR'), findsNothing);
     expect(line('Total', '1,180.50 QAR'), findsOneWidget);
   });
@@ -123,6 +126,19 @@ void main() {
     expect(text, contains('Alex Ray'));
     expect(text, contains('Total 1,610.50 QAR'));
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('the slip shared before is deleted, the new one is not', (tester) async {
+    final folder = Directory.systemTemp.createTempSync('share');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final old = File('${folder.path}/cod-slip-OLD.pdf')..writeAsStringSync('x');
+    final fresh = File('${folder.path}/cod-slip-CODD-1.pdf');
+    fakeShareSheet(folder: folder);
+    sharePdf = (bytes, name) async => fresh.writeAsBytesSync(bytes);
+    await open(tester, handInJson(mixedStatement()));
+    await shareSlip(tester);
+    expect(old.existsSync(), isFalse);
+    expect(fresh.existsSync(), isTrue);
   });
 
   testWidgets('a driver name the font cannot print becomes the driver code', (tester) async {

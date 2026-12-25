@@ -5,7 +5,9 @@ import '../services/api_service.dart';
 import '../services/cod_slip_share.dart';
 import '../theme.dart';
 
-/// Makes the PDF slip of a COD hand-in and opens the share sheet.
+/// Makes the PDF slip of a COD hand-in and opens the share sheet. Once the button is
+/// gone (page left, next hand-in sent) nothing opens or shows any more, so give each
+/// hand-in its own button: key it by transaction code.
 class ShareSlipButton extends StatefulWidget {
   const ShareSlipButton({super.key, required this.load});
 
@@ -24,8 +26,9 @@ class _ShareSlipButtonState extends State<ShareSlipButton> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      await shareCodSlip(api, await widget.load());
+      await shareCodSlip(api, await widget.load(), wanted: () => mounted);
     } catch (_) {
+      if (!mounted) return;
       // The hand-in went through long before this: never let it look lost.
       messenger
         ..hideCurrentSnackBar()

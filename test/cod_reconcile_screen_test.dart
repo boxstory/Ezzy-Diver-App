@@ -31,10 +31,16 @@ class _SlowSubmit extends FakeOffice {
 class _SlipOffice extends FakeOffice {
   _SlipOffice(super.pending, {super.after, super.result});
   Map<String, dynamic>? slip;
+
+  /// While set, the answer waits for it.
+  Completer<void>? gate;
   @override
-  Future<Transaction> getTransaction(String code) async => slip == null
-      ? throw const ApiException(ApiErrorKind.network, '')
-      : Transaction.fromJson(slip!);
+  Future<Transaction> getTransaction(String code) async {
+    await gate?.future;
+    return slip == null
+        ? throw const ApiException(ApiErrorKind.network, '')
+        : Transaction.fromJson(slip!);
+  }
 }
 
 void main() {
@@ -312,6 +318,7 @@ void main() {
     expect(inDialog('Cash QAR 300.00, Fawran QAR 200.00'), findsOneWidget);
     expect(inDialog('The office can see this change.'), findsOneWidget);
     await tap(tester, find.text('Yes, submit'));
+    expect(find.byType(AlertDialog), findsNothing); // the reload after it asks nothing
     expect(office.sent.single, {
       'one': 1, 'method': 'cash', 'split': {'cash': '300.00', 'fawran': '200.00'},
     });
@@ -450,6 +457,122 @@ void main() {
     await tap(tester, find.text('Submit QAR 500.00'));
     await tap(tester, find.text('Yes, submit'));
     expect(find.text('Share slip'), findsNothing);
+  });
+
+  group('a share still being prepared', () {
+    /// Hands in order 1 and taps 'Share slip', whose answer then waits.
+    Future<_SlipOffice> pendingShare(WidgetTester tester) async {
+      final office = _SlipOffice({'tasks': [codTask(1), codTask(2)]},
+          after: {'tasks': [codTask(2)]},
+          result: const CodSubmitResult(tasksSettled: 1, transactionCode: 'CODD-1'))
+        ..slip = handInJson(mixedStatement())
+        ..gate = Completer<void>();
+      await open(tester, office);
+      await tick(tester, 'Customer 1');
+      await tap(tester, find.text('Submit QAR 500.00'));
+      await tap(tester, find.text('Yes, submit'));
+      await tester.pump(const Duration(seconds: 5)); // its message goes
+      await tester.pumpAndSettle();
+      await tester.tap(shareButton);
+      await tester.pump();
+      return office;
+    }
+
+    /// Hands in order 2. The waiting button spins, so nothing settles before that.
+    Future<void> submitNext(WidgetTester tester) async {
+      for (final f in [
+        find.widgetWithText(CheckboxListTile, 'Customer 2'),
+        find.text('Submit QAR 500.00'),
+        find.text('Yes, submit'),
+      ]) {
+        await tester.tap(f);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('fails after the next hand-in is refused: the refusal stays', (tester) async {
+      final office = await pendingShare(tester);
+      office.refusal = const ApiException(ApiErrorKind.validation, 'Refused.', statusCode: 400);
+      await submitNext(tester);
+      expect(find.text('Refused.'), findsOneWidget);
+      office.slip = null;
+      office.gate!.complete();
+      await tester.pump(const Duration(seconds: 1)); // the driver profile loads
+      await tester.pumpAndSettle();
+      expect(find.text('Refused.'), findsOneWidget);
+      expect(find.textContaining('Could not share'), findsNothing);
+    });
+
+    testWidgets('never opens once the next hand-in went through', (tester) async {
+      final shared = fakeShareSheet();
+      final office = await pendingShare(tester);
+      office
+        ..after = {}
+        ..result = const CodSubmitResult(tasksSettled: 1, transactionCode: 'CODD-2');
+      await submitNext(tester);
+      expect(shareEnabled(tester), isTrue); // a new button, for the new hand-in
+      office.gate!.complete();
+      await tester.pump(const Duration(seconds: 1)); // the driver profile loads
+      await tester.pumpAndSettle();
+      expect(shared, isEmpty);
+    });
+
+    for (final fails in [false, true]) {
+      testWidgets('page left: nothing opens or shows, ${fails ? 'failed' : 'ready'}', (tester) async {
+        final shared = fakeShareSheet();
+        final office = await pendingShare(tester);
+        tester.state<NavigatorState>(find.byType(Navigator)).pushReplacement(
+            MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('Elsewhere'))));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        if (fails) office.slip = null;
+        office.gate!.complete();
+        await tester.pump(const Duration(seconds: 1)); // the driver profile loads
+        await tester.pumpAndSettle();
+        expect(find.text('Elsewhere'), findsOneWidget);
+        expect(shared, isEmpty);
+        expect(find.byType(SnackBar), findsNothing);
+      });
+    }
+  });
+
+  testWidgets('pull-to-refresh asks before it drops a split', (tester) async {
+    final office = FakeOffice({'tasks': [codTask(1), codTask(2)]});
+    await open(tester, office);
+    Future<void> pull() async {
+      await tester.fling(find.text('Orders with cash to hand in'), const Offset(0, 600), 1500);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tick(tester, 'Customer 1');
+    await tap(tester, splitButton);
+    await enterSplit(tester, '300', '200');
+    await tap(tester, find.text('Save'));
+    await pull();
+    expect(inDialog('This removes the split on order ORD-1'), findsOneWidget);
+    await tap(tester, find.text('Keep split'));
+    expect(office.loads, 1);
+    expect(find.text('Submit QAR 300.00'), findsOneWidget);
+    await pull();
+    await tap(tester, find.text('Remove split'));
+    expect(office.loads, 2);
+    expect(find.text('Submit QAR 500.00'), findsOneWidget);
+    await pull(); // no split: no question
+    await tester.pumpAndSettle();
+    expect(office.loads, 3);
+  });
+
+  testWidgets('"Not all settled" can be refreshed', (tester) async {
+    final office = FakeOffice({'total_pending_cod': '20.00'});
+    await open(tester, office);
+    office.pending = {'total_pending_cod': '0.00'};
+    await tap(tester, find.text('Refresh'));
+    expect(find.text('All COD settled'), findsOneWidget);
   });
 
   testWidgets('a switched-off part is shown, kept and sent with the split', (tester) async {

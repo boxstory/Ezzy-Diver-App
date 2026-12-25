@@ -11,16 +11,14 @@ String codSlipFileName(String code) =>
     'cod-slip-${code.replaceAll(RegExp('[^A-Za-z0-9_-]'), '')}.pdf';
 
 /// True when [font] has every letter of [text]. The bundled one has no Arabic.
-bool canPrint(String text, ByteData font) {
-  final glyphs = TtfParser(font).charToGlyphIndexMap;
-  return text.runes.every(glyphs.containsKey);
-}
+bool canPrint(String text, TtfParser font) =>
+    text.runes.every(font.charToGlyphIndexMap.containsKey);
 
 /// The PDF slip of the COD hand-in [transaction], which must have a statement.
 ///
-/// It leaves the app, so it prints order or task numbers only: no customer, no
-/// note or description, and no payment reference (typed by hand at the door, it
-/// can hold a phone number).
+/// It leaves the app, so orders are named by order or task number only: no customer
+/// name, phone or address, no note and no description. Payment references are on it,
+/// for the office to match the payments; one the font cannot print is left to the app.
 Future<Uint8List> buildCodSlip({
   required Transaction transaction,
   required String driverName,
@@ -30,6 +28,7 @@ Future<Uint8List> buildCodSlip({
 }) {
   final statement = transaction.statement!;
   final at = transaction.createdAt;
+  final glyphs = TtfParser(font);
   final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold);
 
   pw.Widget row(String label, String? value, {pw.TextStyle? style, bool indent = false}) =>
@@ -70,8 +69,15 @@ Future<Uint8List> buildCodSlip({
         pw.Divider(height: 20, color: PdfColors.grey400),
         if (section.title.isNotEmpty)
           pw.Text(section.title, style: const pw.TextStyle(color: PdfColors.grey700)),
-        for (final l in section.lines)
+        for (final l in section.lines) ...[
           row(l.label, l.amount, style: l.strong ? bold : null, indent: l.indent),
+          if (l.reference.isNotEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(left: 12, bottom: 3),
+              child: pw.Text('Ref ${canPrint(l.reference, glyphs) ? l.reference : '(see app)'}',
+                  style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+            ),
+        ],
       ],
     ],
   ));

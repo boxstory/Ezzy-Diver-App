@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart' show TtfParser;
 import 'package:ezzy_delivery/models/transaction.dart';
 import 'package:ezzy_delivery/services/cod_slip_pdf.dart';
+import 'package:ezzy_delivery/services/cod_slip_share.dart';
 
 import 'cod_statement_fake.dart';
 
@@ -29,7 +31,7 @@ void main() {
     for (final part in [
       'COD settlement slip', 'CODD-1', 'Dec 20, 2026', '12:00', 'Alex Ray',
       'ORD-1 250.00 QAR', 'T2 200.00 QAR', 'Adjustment -20.00 QAR', 'Cash handed in 430.00 QAR',
-      'ORD-3', 'Fawran 1,120.50 QAR', 'Card / POS 20.00 QAR', 'Payment link 40.00 QAR',
+      'ORD-3', 'Fawran 1,120.50 QAR Ref 97455512345 Card / POS', 'Card / POS 20.00 QAR', 'Payment link 40.00 QAR',
       'Total Fawran 1,120.50 QAR', 'Total Card / POS 20.00 QAR', 'Total Payment link 40.00 QAR',
       'Total 1,610.50 QAR',
     ]) {
@@ -38,13 +40,53 @@ void main() {
     expect(text, isNot(contains('Bank transfer')));
   });
 
-  test('prints no customer, reference, description or note', () async {
-    final text = pdfText(await build(mixedStatement()));
+  test('prints no customer, phone, address, description or note', () async {
+    // Not sent today; if the server ever does, they must not reach the slip.
+    Map<String, dynamic> withContact(Object? item) => {
+          ...item as Map<String, dynamic>,
+          'customer_phone': '+97433300001', 'customer_address': 'West Bay', 'notes': 'Gate code',
+        };
+    final s = mixedStatement();
+    final text = pdfText(await build({
+      ...s,
+      'cash_items': (s['cash_items'] as List).map(withContact).toList(),
+      'electronic_items': (s['electronic_items'] as List).map(withContact).toList(),
+    }));
     expect(text, contains('ORD-3')); // the text really was read
     expect(text, isNot(contains('?')));
-    for (final private in ['Michael', 'Davis', 'Layla', 'Noor', 'سارة', '555', 'Call', 'Ref']) {
+    for (final private in [
+      'Michael', 'Davis', 'Layla', 'Noor', 'سارة', 'Call', '333', 'West', 'Bay', 'Gate',
+    ]) {
       expect(text, isNot(contains(private)));
     }
+  });
+
+  test('a reference the font cannot print says where to look; a long one wraps', () async {
+    Future<String> withReference(String reference) async {
+      final s = mixedStatement();
+      final item = (s['electronic_items'] as List).first as Map<String, dynamic>;
+      final leg = {'method': 'fawran', 'amount': '20.00', 'reference': reference};
+      return pdfText(await build({...s, 'electronic_items': [{...item, 'legs': [leg]}]}));
+    }
+
+    final arabic = await withReference('تحويل 123');
+    expect(arabic, contains('Ref (see app)'));
+    expect(arabic, isNot(contains('123 ')));
+    final long = 'W' * 100;
+    final text = await withReference(long);
+    expect(text, isNot(contains(long))); // over several lines
+    expect('W'.allMatches(text).length, 100); // and all of it
+  });
+
+  test('old slips are deleted, and only slips', () {
+    final dir = Directory.systemTemp.createTempSync('slips');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    for (final name in ['cod-slip-A.pdf', 'cod-slip-B.pdf', 'other.pdf', 'cod-slip-C.txt']) {
+      File('${dir.path}/$name').writeAsStringSync('x');
+    }
+    deleteOldSlips(dir);
+    expect({for (final f in dir.listSync()) f.uri.pathSegments.last}, {'other.pdf', 'cod-slip-C.txt'});
+    deleteOldSlips(Directory('${dir.path}/missing')); // no error
   });
 
   test('a hand-in below zero says who pays', () async {
@@ -77,8 +119,9 @@ void main() {
   });
 
   test('a name the font cannot print is spotted', () {
-    expect(canPrint('José Alex', regular), isTrue);
-    expect(canPrint('سارة', regular), isFalse);
+    final parsed = TtfParser(regular);
+    expect(canPrint('José Alex', parsed), isTrue);
+    expect(canPrint('سارة', parsed), isFalse);
   });
 
   test('the file name holds no unsafe characters', () {
