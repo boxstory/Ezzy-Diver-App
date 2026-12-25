@@ -12,6 +12,7 @@ import '../widgets/fmt.dart';
 import '../widgets/notice_bar.dart';
 import '../widgets/notification_bell.dart';
 import '../widgets/skeleton.dart';
+import '../widgets/task_widgets.dart';
 import 'cod_reconcile_screen.dart';
 import 'earnings_screen.dart';
 import 'hub_batches_screen.dart';
@@ -135,8 +136,12 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 16),
         InkWell(
           borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
-          onTap: () => Navigator.of(context).push(
-              EzzyPageRoute(builder: (_) => const HubBatchesScreen())),
+          // Hub pickups is delivery work, so it's locked off duty like Tasks/Scan:
+          // the tap shows the "Go on duty" prompt instead of opening the screen.
+          onTap: () {
+            if (!requireOnDuty(context, what: 'open hub pickups')) return;
+            Navigator.of(context).push(EzzyPageRoute(builder: (_) => const HubBatchesScreen()));
+          },
           child: FleetCard(
             child: Row(children: [
               const FleetIconChip(Icons.warehouse, tone: FleetTone.info),

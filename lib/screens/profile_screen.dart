@@ -52,17 +52,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
   /// to go on duty, and status updates on every other screen are gated on it.
   Widget _dutyCard(DutyProvider duty) {
     final on = duty.onDuty;
-    final tone = on ? EzzyColors.success : EzzyColors.grey400;
-    return FleetCard(
+    final tone = on ? EzzyColors.success : EzzyColors.danger;
+    final ez = context.ez;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Off duty is a state the driver must act on (deliveries are locked), so the
+    // whole card is highlighted red — a red tint and a red border — not just the
+    // icon. On duty it is a normal surface card.
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: on ? ez.surface : EzzyColors.danger.withValues(alpha: isDark ? 0.16 : 0.08),
+        borderRadius: BorderRadius.circular(EzzyColors.radiusMd),
+        border: Border.all(
+          color: on ? ez.surfaceBorder : EzzyColors.danger.withValues(alpha: 0.55),
+          width: on ? 1 : 1.5,
+        ),
+        boxShadow: ez.shadow,
+      ),
+      padding: const EdgeInsets.all(EzzyColors.cardPadding),
       child: Row(children: [
         Container(
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: tone.withValues(alpha: 0.12),
+            // On a red-tinted card the usual red chip blends in, so off duty the
+            // chip is solid red with a white icon to stay crisp.
+            color: on ? tone.withValues(alpha: 0.12) : tone,
             borderRadius: BorderRadius.circular(EzzyColors.radiusSm),
           ),
-          child: Icon(on ? Icons.gps_fixed : Icons.gps_off, color: tone),
+          child: Icon(on ? Icons.gps_fixed : Icons.gps_off, color: on ? tone : Colors.white),
         ),
         const SizedBox(width: 12),
         Expanded(

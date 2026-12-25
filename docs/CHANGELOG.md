@@ -5,6 +5,37 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- brand(icon): app launcher icon rebuilt from `ezzygo_logo_2027.png` as a proper Android adaptive
+  icon so the round/circle icon fills edge-to-edge with brand yellow (`#F9DC0B`) — no more white
+  space around the circle. Added `mipmap-anydpi-v26/ic_launcher.xml` + `ic_launcher_round.xml`
+  (solid-yellow background layer + bag-logo foreground layer), `ic_launcher_foreground.png` and
+  full-bleed `ic_launcher.png` / new `ic_launcher_round.png` for all densities, the
+  `ic_launcher_background` colour resource, and `android:roundIcon` in the manifest. Native change —
+  needs a full rebuild/reinstall to show.
+- fix(duty): Hub pickups is now locked off duty. Previously the Hub pickups flow (opened from Home) and
+  its Accept/advance-batch actions were not duty-gated, so an off-duty driver could still open it and
+  progress a batch — inconsistent with "deliveries are locked". The Home "Hub pickups" tap now runs
+  `requireOnDuty` (shows the "Go on duty" prompt instead of opening), and `_accept` / `_advance` in the
+  batch detail are gated too (covers going off duty while already inside). `lib/screens/home_screen.dart`,
+  `lib/screens/hub_batch_detail_screen.dart`.
+- ui(duty): dark-mode contrast fix for the persistent off-duty banner (Home/COD). The banner body text
+  was hard-coded navy, which is near-invisible on the dark scaffold; it now uses the theme's strong text
+  colour (`context.ez.textStrong` — navy in light, near-white in dark), the red tint is lifted
+  (0.12 → 0.22 alpha in dark mode only), and the "Go on duty" action is an explicit bold red. Light mode
+  is unchanged. `lib/screens/home_shell.dart` (`_OffDutyBanner`).
+- ui(duty): off-duty now reads in red, and the tap-triggered "Go on duty" popup stands out. The whole
+  Profile duty card is highlighted while off duty — red-tinted background, red border, and a solid red
+  icon chip with a white icon — instead of the old passive grey; on duty it stays a normal surface card. `showTopNotice`
+  gained a `highlight` + optional leading `icon`: the "Go on duty to …" notices (`requireOnDuty` in
+  `lib/widgets/task_widgets.dart`, and delivery-detail in `lib/widgets/task_detail_sheet.dart`) now show a
+  light red-tinted callout with a visible gps-off icon, strong navy text and a red action — matching the
+  persistent off-duty banner. `lib/screens/profile_screen.dart`, `lib/widgets/top_notice.dart`.
+- ui(duty): stronger off-duty gate. While off duty, the Tasks and Scan tabs now show a full-screen
+  "You're off duty — Go on duty" wall instead of their content; Home and COD stay usable (keeping the
+  thin banner) and Profile stays clean (the duty switch is there). Delivery-detail popups
+  (`showTaskDetail`) are suppressed off duty with a "Go on duty to open delivery details" notice. The
+  gate/banner's button jumps to Profile. `lib/screens/home_shell.dart`, `lib/widgets/task_detail_sheet.dart`;
+  tests in `test/off_duty_gate_test.dart` (+ `home_shell_test.dart` now runs on duty).
 - brand: renamed "EZZY Delivery" → "EZZYGO Delivery" and added the new logo/app icon. New brand art
   `assets/images/ezzygo_logo.png` (yellow circle + shopping-bag wordmark) wired into `EzzyLogo`
   (was a placeholder "E"); regenerated all Android mipmap, iOS AppIcon, and web/favicon icons from it.

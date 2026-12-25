@@ -300,22 +300,33 @@ class _OffDutyBanner extends StatelessWidget {
   final VoidCallback onGoOnDuty;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: EzzyColors.danger.withValues(alpha: 0.12),
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-            child: Row(children: [
-              const Icon(Icons.gps_off, size: 20, color: EzzyColors.danger),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text("You're off duty — deliveries are locked. Go on duty to continue.",
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: EzzyColors.navy)),
-              ),
-              TextButton(onPressed: onGoOnDuty, child: const Text('Go on duty')),
-            ]),
-          ),
+  Widget build(BuildContext context) {
+    // The red tint over the dark scaffold is too faint on its own, and navy body
+    // text is near-invisible on it — so lift the tint and use the theme's strong
+    // text colour (navy in light, near-white in dark). Light mode is unchanged.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: EzzyColors.danger.withValues(alpha: isDark ? 0.22 : 0.12),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          child: Row(children: [
+            const Icon(Icons.gps_off, size: 20, color: EzzyColors.danger),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text("You're off duty — deliveries are locked. Go on duty to continue.",
+                  style: TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w600, color: context.ez.textStrong)),
+            ),
+            TextButton(
+              onPressed: onGoOnDuty,
+              style: TextButton.styleFrom(foregroundColor: EzzyColors.danger),
+              child: const Text('Go on duty', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }

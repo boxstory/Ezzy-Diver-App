@@ -8,6 +8,7 @@ import '../state/hub_batches_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
+import '../widgets/task_widgets.dart';
 import 'hub_batches_screen.dart' show statusChip;
 
 /// The status progression after a batch is accepted.
@@ -44,12 +45,14 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
       });
 
   Future<void> _accept() async {
+    if (!requireOnDuty(context, what: 'accept a batch')) return;
     final ok = await context.read<HubBatchesProvider>().accept(widget.id);
     if (!mounted) return;
     _after(ok, 'Batch accepted');
   }
 
   Future<void> _advance(HubBatch b, String status) async {
+    if (!requireOnDuty(context, what: 'update a batch')) return;
     final sure = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
