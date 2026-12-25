@@ -14,6 +14,20 @@ String jmoney(Object? v) {
   return s.isEmpty ? '0' : s;
 }
 
+/// A money amount the server may not send: null when missing, blank or not a
+/// number. The string itself is kept, never a parsed value.
+String? jmoneyOrNull(Object? v) {
+  if (v is! String && v is! num) return null;
+  final s = v.toString().trim();
+  return RegExp(r'^-?\d+(\.\d+)?$').hasMatch(s) ? s : null;
+}
+
+/// {key: amount} of money strings; entries that are not amounts are skipped.
+Map<String, String> jmoneyMap(Object? v) => {
+      for (final e in jmap(v).entries)
+        if (jmoneyOrNull(e.value) case final amount?) e.key: amount,
+    };
+
 /// Normalises a money value to a plain, lossless display string. A backend
 /// Decimal string is kept verbatim (so "250.00" stays "250.00"); an integer
 /// becomes "120" not "120.0"; null becomes "0". Never float-parses a string,
