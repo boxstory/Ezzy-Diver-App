@@ -12,6 +12,7 @@ import '../models/driver_stats.dart';
 import '../models/driver_vehicle.dart';
 import '../models/driver_work.dart';
 import '../models/hub_batch.dart';
+import '../models/json_utils.dart';
 import '../models/order.dart';
 import '../models/parsed_address.dart';
 import '../models/settlement.dart';
@@ -225,6 +226,13 @@ class HybridApiService implements ApiService {
   Future<CodPending> getPendingCod() async {
     // The wallet API lists the full amount collected, card part included.
     final pending = await _wallet.getPendingCod();
+    if (pending.tasks.every((t) => t.cashAmount != null)) {
+      return pending.cashOnly({
+        for (final t in pending.tasks)
+          if (sumMoney([t.cashAmount!]) != '0.00') t.taskId: t.cashAmount!,
+      });
+    }
+    // An older server: ask the orders API what cash each job still holds.
     try {
       final handin = (await _orders.getCashSummary())?.handin;
       return handin == null ? pending : pending.cashOnly(handin);
@@ -234,13 +242,19 @@ class HybridApiService implements ApiService {
   }
 
   @override
-  Future<CodSubmitResult> submitCod(int taskId, {String paymentMethod = 'cash', String? notes}) =>
-      _wallet.submitCod(taskId, paymentMethod: paymentMethod, notes: notes);
+  Future<CodSubmitResult> submitCod(int taskId,
+          {String paymentMethod = 'cash', Map<String, String>? paymentSplit, String? notes}) =>
+      _wallet.submitCod(taskId,
+          paymentMethod: paymentMethod, paymentSplit: paymentSplit, notes: notes);
 
   @override
   Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
           {String paymentMethod = 'cash', String? notes}) =>
       _wallet.submitCodBulk(taskIds, paymentMethod: paymentMethod, notes: notes);
+
+  @override
+  Future<CodSubmitResult> confirmElectronic({String? notes}) =>
+      _wallet.confirmElectronic(notes: notes);
 
   @override
   Future<Transaction> getTransaction(String code) => _wallet.getTransaction(code);

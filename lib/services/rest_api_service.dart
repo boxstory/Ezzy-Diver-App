@@ -345,10 +345,11 @@ class RestApiService implements ApiService {
 
   @override
   Future<CodSubmitResult> submitCod(int taskId,
-      {String paymentMethod = 'cash', String? notes}) async {
+      {String paymentMethod = 'cash', Map<String, String>? paymentSplit, String? notes}) async {
     final j = await _send('POST', 'driver/cod/submit', body: {
       'task_id': taskId,
       'payment_method': paymentMethod,
+      if (paymentSplit != null && paymentSplit.isNotEmpty) 'payment_split': paymentSplit,
       if (notes != null && notes.isNotEmpty) 'notes': notes,
     });
     return CodSubmitResult.single((j as Map).cast<String, dynamic>());
@@ -363,6 +364,14 @@ class RestApiService implements ApiService {
       if (notes != null && notes.isNotEmpty) 'notes': notes,
     });
     return CodSubmitResult.bulk((j as Map).cast<String, dynamic>());
+  }
+
+  @override
+  Future<CodSubmitResult> confirmElectronic({String? notes}) async {
+    final j = await _send('POST', 'driver/cod/confirm-electronic', body: {
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    return CodSubmitResult.confirm((j as Map).cast<String, dynamic>());
   }
 
   @override

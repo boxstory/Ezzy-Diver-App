@@ -83,7 +83,8 @@ class _SilentOffice extends MockApiService {
   }
 
   @override
-  Future<CodSubmitResult> submitCod(int taskId, {String paymentMethod = 'cash', String? notes}) async =>
+  Future<CodSubmitResult> submitCod(int taskId,
+          {String paymentMethod = 'cash', Map<String, String>? paymentSplit, String? notes}) async =>
       throw const ApiException(ApiErrorKind.timeout, '');
 }
 

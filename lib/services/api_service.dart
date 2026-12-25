@@ -150,14 +150,20 @@ abstract class ApiService {
   Future<CodPending> getPendingCod();
 
   /// Submits one task's collected COD to the office. Amount is decided by the
-  /// server, never sent by the client.
+  /// server, never sent by the client. [paymentSplit] ({method: amount}) says
+  /// which part was cash and which electronic; only the cash is deposited.
   Future<CodSubmitResult> submitCod(int taskId,
-      {String paymentMethod = 'cash', String? notes});
+      {String paymentMethod = 'cash', Map<String, String>? paymentSplit, String? notes});
 
   /// Submits several tasks' COD in one settlement. [paymentMethod] excludes
   /// `pos` (bank/atm/fawran/cash only).
   Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
       {String paymentMethod = 'cash', String? notes});
+
+  /// With no cash to hand in, confirms the electronic payments since the last
+  /// hand-in (recorded as a hand-in of 0.00). The server refuses while cash is
+  /// still pending.
+  Future<CodSubmitResult> confirmElectronic({String? notes});
 
   /// A single transaction with its detail-only [Transaction.notes].
   Future<Transaction> getTransaction(String code);
