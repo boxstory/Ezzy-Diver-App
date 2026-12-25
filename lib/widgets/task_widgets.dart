@@ -133,7 +133,10 @@ bool requireOnDuty(BuildContext context, {String what = 'update deliveries'}) {
   final duty = context.read<DutyProvider?>();
   if (duty == null || duty.onDuty) return true;
   showTopNotice(context, 'Go on duty to $what.',
-      action: 'Go on duty', onAction: () => duty.setOnDuty(true));
+      action: 'Go on duty',
+      onAction: () => duty.setOnDuty(true),
+      highlight: true,
+      icon: Icons.gps_off);
   return false;
 }
 

@@ -24,6 +24,11 @@ import 'scan_screen.dart';
 import 'cod_screen.dart';
 import 'profile_screen.dart';
 
+/// Tabs that are locked behind a full-screen "go on duty" wall while off duty:
+/// Tasks (1) and Scan (2). Home (0), COD (3) and Profile (4) stay usable off
+/// duty (Home/COD keep a thin banner; the duty switch lives on Profile).
+const _kGatedTabs = {1, 2};
+
 /// The app's root once signed in: a 5-tab bottom-nav shell
 /// (Home / Tasks / Scan / COD / Profile) mirroring the driver PWA. It owns the
 /// cross-tab lifecycle (order polling, duty GPS, push, notification badge);
@@ -189,9 +194,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final assigned = context.watch<OrdersProvider>().assigned.length;
-    // Off duty, every tab but Profile shows a banner: status updates are locked
-    // until the driver goes on duty, and the switch lives on Profile.
-    final offDuty = !context.watch<DutyProvider>().onDuty && _index != 4;
+    final onDuty = context.watch<DutyProvider>().onDuty;
+    // Off duty: Tasks/Scan are fully gated (full-screen wall); Home and COD stay
+    // usable but keep a thin banner; Profile stays clean (the switch is there).
+    final showGate = !onDuty && _kGatedTabs.contains(_index);
+    final showBanner = !onDuty && (_index == 0 || _index == 3);
     final pages = IndexedStack(
       index: _index,
       children: [
@@ -206,13 +213,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _resetIdleTimer(),
       child: Scaffold(
-      body: offDuty
-          ? Column(children: [
-              _OffDutyBanner(onGoOnDuty: () => setState(() => _index = 4)),
-              // The banner took the status-bar inset; stop nested pages re-adding it.
-              Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: pages)),
-            ])
-          : pages,
+      body: showGate
+          ? _OffDutyGate(onGoOnDuty: () => setState(() => _index = 4))
+          : showBanner
+              ? Column(children: [
+                  _OffDutyBanner(onGoOnDuty: () => setState(() => _index = 4)),
+                  // The banner took the status-bar inset; stop nested pages re-adding it.
+                  Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: pages)),
+                ])
+              : pages,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) {
@@ -243,8 +252,49 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
-/// Shown above every tab but Profile while off duty: deliveries can't be updated
-/// until the driver goes on duty. The action jumps to Profile, where the switch is.
+/// Full-screen wall shown on the gated tabs (Tasks / Scan) while off duty: those
+/// flows are locked until the driver goes on duty. The action jumps to Profile,
+/// where the switch lives.
+class _OffDutyGate extends StatelessWidget {
+  const _OffDutyGate({required this.onGoOnDuty});
+  final VoidCallback onGoOnDuty;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.gps_off, size: 64, color: EzzyColors.danger),
+                const SizedBox(height: 20),
+                Text("You're off duty",
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                const Text('Tasks and Scan are locked until you go on duty.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14.5, height: 1.4)),
+                const SizedBox(height: 28),
+                FilledButton.icon(
+                  onPressed: onGoOnDuty,
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Go on duty'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(220, 48)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Shown above Home and COD while off duty: deliveries can't be updated until the
+/// driver goes on duty. The action jumps to Profile, where the switch is.
 class _OffDutyBanner extends StatelessWidget {
   const _OffDutyBanner({required this.onGoOnDuty});
   final VoidCallback onGoOnDuty;

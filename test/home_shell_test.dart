@@ -25,7 +25,8 @@ void main() {
       providers: [
         Provider<ApiService>.value(value: api),
         ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())),
-        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+        // On duty, so Tasks/Scan content shows (off duty they are gated).
+        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))..onDuty = true),
         ChangeNotifierProvider(create: (_) => HomeProvider(api)),
         ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
         ChangeNotifierProvider(create: (_) => ProfileProvider(api)),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/order.dart';
+import '../state/duty_provider.dart';
 import '../state/orders_provider.dart';
 import '../theme.dart';
+import 'top_notice.dart';
 import 'ai_parse_flow.dart';
 import 'edit_loc_form.dart';
 import 'fleet/fleet_widgets.dart';
@@ -17,6 +19,17 @@ import 'zone_grid.dart';
 /// subtree, so its builder context still sees the app's `OrdersProvider` /
 /// `DutyProvider` (the lifecycle handlers `context.read` them).
 Future<void> showTaskDetail(BuildContext context, Order order) {
+  // Off duty, delivery details stay closed: the sheet carries customer PII and
+  // the lifecycle actions, which are locked until the driver goes on duty.
+  if (!context.read<DutyProvider>().onDuty) {
+    final duty = context.read<DutyProvider>();
+    showTopNotice(context, 'Go on duty to open delivery details.',
+        action: 'Go on duty',
+        onAction: () => duty.setOnDuty(true),
+        highlight: true,
+        icon: Icons.gps_off);
+    return Future.value();
+  }
   return showModalBottomSheet<void>(
     context: context,
     useRootNavigator: false,
