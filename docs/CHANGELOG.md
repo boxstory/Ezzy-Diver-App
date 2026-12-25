@@ -5,6 +5,8 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- feat(cod): the delivery dialog offers only Cash and Fawran, also when the customer pays two ways; an entry already
+  saved as Card keeps its value, and payment link is ready but hidden (commit `750a6ef`).
 - feat(cod): the Settle COD screen shows the cash to hand in and the electronic payments together, can split one
   order into cash and Fawran, and can confirm electronic payments when no cash is held (commits `f17f7b9`,
   `df76aa1`, `d8de587`). Card, payment link and ATM cannot be chosen yet. Not tried on a device yet.
