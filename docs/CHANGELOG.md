@@ -5,6 +5,10 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-25
+- backend(cod): Edit COD shows an existing split and replaces it only after staff confirm; before, it reported success
+  and kept the split. Also: a database default for `cod_link_after` (migration `fleet/0083`), bulk hand-in takes the same
+  methods as a single one, and a hand-in emptied by staff is worded correctly (backend repo, commits `5abb9ab2`,
+  `d5f583e4`, `d0b0fccb`, `56e0717a`, `59f599d1`).
 - fix(cod): the COD tab reloads after a hand-in and shows payment link money; the delivery dialog offers a reference
   field when part of a split is electronic; the PDF slip says how the money was handed in and that it is final only
   after the office checks it (commit `2057ccb`).
