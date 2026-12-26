@@ -322,3 +322,12 @@ while §5e "verify at submit" and the electronic-legs verification UI must still
 handle `pos`/`link`/`atm` legs that already exist on collected orders. The two are
 consistent: we gate *entry of new* electronic splits in-app, but still *display and
 verify* existing electronic legs. `fawran` stays fully enabled throughout.
+
+## Addendum (2026-12-25): how electronic payments are verified
+
+This replaces any earlier text on marking 0-cash orders verified.
+
+- Fawran/link/card-only jobs are settled at the door, so they are not in the unsettled list.
+- A hand-in already closes every electronic collection since the previous hand-in. The Settle COD screen lists those collections, and submitting confirms them.
+- With no cash to hand in, the driver submits a 0.00 hand-in. It is refused while the driver still holds cash or has open door refunds.
+- Finance's bank reconciliation stays a separate step.

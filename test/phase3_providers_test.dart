@@ -52,7 +52,7 @@ void main() {
     test('submitSelected refreshes the pending headline after a partial settle', () async {
       final p = CodReconcileProvider(MockApiService());
       await p.load();
-      expect(double.parse(p.pending!.totalPendingCod), greaterThan(300)); // 320.50 seeded
+      expect(double.parse(p.pending!.totalPendingCod), greaterThan(300)); // 300.50 seeded
       final first = p.tasks.first.taskId;
       p.toggle(first);
       await p.submitSelected();

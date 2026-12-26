@@ -5,8 +5,10 @@ import '../models/transaction.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
 import '../theme.dart';
+import '../widgets/cod_statement_card.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import '../widgets/fmt.dart';
+import '../widgets/share_slip_button.dart';
 
 /// Full detail for one wallet transaction, fetched on demand by [code].
 class TransactionDetailScreen extends StatefulWidget {
@@ -49,6 +51,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           }
           final t = snap.data!;
           final isDebit = t.isOut;
+          final statement = t.statement;
+          // A hand-in of 0.00 that only confirms electronic payments: no cash moved.
+          final confirmed = statement != null && statement.isConfirmation;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -56,10 +61,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t.typeDisplay.isNotEmpty ? t.typeDisplay : t.type,
+                    Text(
+                        confirmed
+                            ? 'Electronic payments confirmed'
+                            : t.typeDisplay.isNotEmpty
+                                ? t.typeDisplay
+                                : t.type,
                         style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     const SizedBox(height: 6),
-                    Text('${isDebit ? '-' : '+'}${amount2(t.signedAmount.replaceFirst(RegExp('^[+-]'), ''))} QAR',
+                    Text(
+                        confirmed
+                            ? '${amount2(statement.total)} QAR'
+                            : '${isDebit ? '-' : '+'}${amount2(t.signedAmount.replaceFirst(RegExp('^[+-]'), ''))} QAR',
                         style: TextStyle(
                             color: isDebit ? EzzyColors.gold : Colors.white,
                             fontSize: 30,
@@ -88,6 +101,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                   ],
                 ),
               ),
+              if (statement != null) ...[
+                const SizedBox(height: 16),
+                // Above the card: its list can be long.
+                SizedBox(width: double.infinity, child: ShareSlipButton(load: () async => t)),
+                const SizedBox(height: 8),
+                CodStatementCard(statement),
+              ],
               const SizedBox(height: 16),
               FleetCard(
                 title: 'Running balances',

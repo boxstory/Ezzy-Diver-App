@@ -10,6 +10,7 @@ import '../models/app_notification.dart';
 import '../models/cod_pending.dart';
 import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
+import '../models/json_utils.dart';
 import '../models/parsed_address.dart';
 import '../models/driver_work.dart';
 import 'api_exception.dart';
@@ -17,6 +18,18 @@ import 'api_service.dart';
 
 /// In-memory backend for demos and tests. Used when API_BASE_URL is not set.
 class MockApiService implements ApiService {
+  /// Without [cashPending] the driver has no cash order: only the electronic payments
+  /// settled at the door are left to confirm. [doorRefunds] are open refunds the next
+  /// hand-in takes off; [feeCash] is cash held for a job that is not on the list.
+  MockApiService({bool cashPending = true, String doorRefunds = '0.00', String feeCash = '0.00'})
+      : _doorRefunds = doorRefunds,
+        _feeCash = feeCash {
+    if (cashPending) return;
+    final open = {for (final t in _pendingCod) t['task_id']};
+    _pendingCod.clear();
+    _electronicItems.removeWhere((item) => open.contains(item['task_id']));
+  }
+
   @override
   void Function(String? message)? onUnauthorized;
 
@@ -232,7 +245,10 @@ class MockApiService implements ApiService {
   Future<List<Transaction>> getTransactions({String? type, DateTime? from, DateTime? to}) async {
     await _delay(400);
     final now = DateTime.now();
+    // The list has no statement, as on the server.
+    Transaction handIn(Map<String, dynamic> j) => Transaction.fromJson({...j, 'statement': null});
     return [
+      for (final j in _handIns.skip(1).toList().reversed) handIn(j),
       Transaction.fromJson({
         'transaction_code': 'TXN-1001', 'transaction_type': 'earning',
         'transaction_type_display': 'Delivery Earning', 'amount': '25',
@@ -244,6 +260,7 @@ class MockApiService implements ApiService {
         'transaction_type_display': 'Bonus', 'amount': '50', 'description': 'Weekend bonus',
         'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
       }),
+      handIn(_handIns.first),
     ];
   }
 
@@ -329,11 +346,37 @@ class MockApiService implements ApiService {
       'task_id': 7, 'task_number': 'T7', 'order_number': 'ORD-007',
       'customer_name': 'Michael Davis', 'cod_collected_amount': '120.00',
       'cod_collected_at': '2026-12-20T08:10:00Z',
+      'payment_method': 'split', 'cash_amount': '100.00', 'collected_total': '120.00',
+      'needs_handin': true,
+      'legs': [
+        {'method': 'pos', 'amount': '20.00', 'reference': ''},
+      ],
     },
     {
       'task_id': 9, 'task_number': 'T9', 'order_number': 'ORD-009',
       'customer_name': 'Sara Hassan', 'cod_collected_amount': '200.50',
       'cod_collected_at': '2026-12-20T09:25:00Z',
+      'payment_method': 'cash', 'cash_amount': '200.50', 'collected_total': '200.50', 'legs': [],
+      'needs_handin': true,
+    },
+  ];
+
+  /// Electronic money the next hand-in closes: the card part of T7, and a job
+  /// paid by Fawran at the door (settled there, so not pending).
+  final List<Map<String, dynamic>> _electronicItems = [
+    {
+      'task_id': 11, 'task_number': 'T11', 'order_number': 'ORD-011',
+      'customer_name': 'Layla Noor', 'collected_at': '2026-12-20T10:05:00Z',
+      'legs': [
+        {'method': 'fawran', 'amount': '75.00', 'reference': 'FW-011'},
+      ],
+    },
+    {
+      'task_id': 7, 'task_number': 'T7', 'order_number': 'ORD-007',
+      'customer_name': 'Michael Davis', 'collected_at': '2026-12-20T08:10:00Z',
+      'legs': [
+        {'method': 'pos', 'amount': '20.00', 'reference': ''},
+      ],
     },
   ];
 
@@ -363,11 +406,102 @@ class MockApiService implements ApiService {
 
   static const _hubFlow = ['assigned', 'accepted', 'in_progress', 'arrived', 'collected', 'at_hub'];
 
+  String _doorRefunds;
+  final String _feeCash;
+
+  /// Cash still held: the card part of a job is not the driver's to hand in.
   String _totalPendingCod() {
-    final sum = _pendingCod.fold<double>(
-        0, (a, t) => a + (double.tryParse(t['cod_collected_amount'].toString()) ?? 0));
-    return sum.toStringAsFixed(2);
+    final held = sumMoney([_feeCash, ..._pendingCod.map((t) => t['cash_amount'] as String)]);
+    final net = subtractMoney(held, _doorRefunds);
+    return aboveZero(net) ? net : '0.00';
   }
+
+  /// COD hand-ins, oldest first: one from before, then those made in this session.
+  late final List<Map<String, dynamic>> _handIns = [
+    _handIn(
+      'TXN-0998',
+      at: DateTime.now().subtract(const Duration(days: 3)),
+      cash: '430.00',
+      cashItems: [
+        {
+          'task_id': 5, 'task_number': 'T5', 'order_number': 'ORD-005',
+          'customer_name': 'Omar Yousef', 'collected_at': '2026-12-17T09:40:00Z', 'amount': '250.00',
+        },
+        {
+          'task_id': 4, 'task_number': 'T4', 'order_number': 'ORD-004',
+          'customer_name': 'Noor Khan', 'collected_at': null, 'amount': '200.00',
+        },
+      ],
+      electronicItems: [
+        {
+          'task_id': 3, 'task_number': 'T3', 'order_number': 'ORD-003',
+          'customer_name': 'Fatima Said', 'collected_at': '2026-12-17T08:15:00Z',
+          'legs': [
+            {'method': 'fawran', 'amount': '120.00', 'reference': 'FW-003'},
+            {'method': 'pos', 'amount': '60.00', 'reference': ''},
+          ],
+        },
+      ],
+    ),
+  ];
+
+  /// A hand-in as the server's transaction detail sends it.
+  Map<String, dynamic> _handIn(
+    String code, {
+    required DateTime at,
+    required String cash,
+    required List<Map<String, dynamic>> cashItems,
+    required List<Map<String, dynamic>> electronicItems,
+    String paymentMethod = 'cash',
+    String? notes,
+  }) {
+    final totals = _totalsOf(electronicItems);
+    return {
+      'transaction_code': code, 'transaction_type': 'cod_deposit',
+      'transaction_type_display': 'COD Deposit to Admin', 'amount': cash,
+      'description': cashItems.isEmpty
+          ? 'Electronic payments confirmed, no cash handed in'
+          : 'COD handed in for ${cashItems.length} order(s)',
+      'payment_method': paymentMethod, 'notes': notes,
+      'cod_in_hand_after': _totalPendingCod(), 'wallet_balance_after': '680',
+      'pending_earnings_after': '145', 'created_at': at.toIso8601String(),
+      'statement': {
+        'cash': cash,
+        'cash_items': cashItems,
+        'cash_adjustment':
+            subtractMoney(cash, sumMoney(cashItems.map((i) => i['amount'] as String))),
+        'electronic_totals': totals,
+        'electronic_items': electronicItems,
+        'total': sumMoney([cash, ...totals.values]),
+      },
+    };
+  }
+
+  /// One order of [_pendingCod] as a line of a statement.
+  static Map<String, dynamic> _cashItem(Map<String, dynamic> task, String amount) => {
+        for (final key in const ['task_id', 'task_number', 'order_number', 'customer_name'])
+          key: task[key],
+        'collected_at': task['cod_collected_at'],
+        'amount': amount,
+      };
+
+  /// What a hand-in of [cash] deposits. It closes the open refunds.
+  String _deposit(String cash) {
+    final net = subtractMoney(cash, _doorRefunds);
+    _doorRefunds = '0.00';
+    return net;
+  }
+
+  Map<String, String> _electronicTotals() => _totalsOf(_electronicItems);
+
+  static Map<String, String> _totalsOf(List<Map<String, dynamic>> items) => {
+        for (final key in const ['fawran', 'link', 'card', 'bank', 'atm'])
+          key: sumMoney([
+            for (final item in items)
+              for (final leg in item['legs'] as List)
+                if (leg['method'] == (key == 'card' ? 'pos' : key)) leg['amount'] as String,
+          ]),
+      };
 
   @override
   Future<CodPending> getPendingCod() async {
@@ -375,18 +509,47 @@ class MockApiService implements ApiService {
     return CodPending.fromJson({
       'count': _pendingCod.length,
       'total_pending_cod': _totalPendingCod(),
+      'door_refunds': _doorRefunds,
       'tasks': List.of(_pendingCod),
+      'electronic_items': List.of(_electronicItems),
+      'electronic_totals': _electronicTotals(),
     });
   }
 
   @override
   Future<CodSubmitResult> submitCod(int taskId,
-      {String paymentMethod = 'cash', String? notes}) async {
+      {String paymentMethod = 'cash', Map<String, String>? paymentSplit, String? notes}) async {
     await _delay(400);
     final i = _pendingCod.indexWhere((t) => t['task_id'] == taskId);
     if (i == -1) throw const ApiException(ApiErrorKind.notFound, 'Task not pending');
     final task = _pendingCod.removeAt(i);
+    var cash = task['cash_amount'] as String;
+    var legs = task['legs'] as List;
+    if (paymentSplit != null && paymentSplit.isNotEmpty) {
+      cash = sumMoney([paymentSplit['cash'] ?? '0']);
+      legs = [
+        for (final MapEntry(:key, :value) in paymentSplit.entries)
+          if (key != 'cash')
+            {'method': key == 'card' ? 'pos' : key, 'amount': sumMoney([value]), 'reference': ''},
+      ];
+      _electronicItems
+        ..removeWhere((item) => item['task_id'] == taskId)
+        ..add({..._cashItem(task, cash)..remove('amount'), 'legs': legs});
+    }
+    final totals = _electronicTotals();
+    final deposit = _deposit(cash);
+    _handIns.add(_handIn('TXN-COD-$taskId',
+        at: DateTime.now(),
+        cash: deposit,
+        cashItems: [if (aboveZero(cash)) _cashItem(task, cash)],
+        electronicItems: List.of(_electronicItems),
+        paymentMethod: paymentMethod,
+        notes: notes));
+    _electronicItems.clear();
     return CodSubmitResult.single({
+      'cash_submitted': deposit,
+      'legs': legs,
+      'electronic_totals': totals,
       'transaction_code': 'TXN-COD-$taskId',
       'task_id': taskId,
       'task_number': task['task_number'],
@@ -400,22 +563,75 @@ class MockApiService implements ApiService {
   Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
       {String paymentMethod = 'cash', String? notes}) async {
     await _delay(500);
-    var submitted = 0.0;
-    var settled = 0;
+    final settled = <Map<String, dynamic>>[];
     for (final id in taskIds) {
       final i = _pendingCod.indexWhere((t) => t['task_id'] == id);
-      if (i != -1) {
-        submitted += double.tryParse(_pendingCod[i]['cod_collected_amount'].toString()) ?? 0;
-        _pendingCod.removeAt(i);
-        settled++;
-      }
+      if (i != -1) settled.add(_pendingCod.removeAt(i));
+    }
+    // Nothing handed in closes nothing.
+    final totals = settled.isEmpty ? <String, String>{} : _electronicTotals();
+    final code = 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}';
+    var deposit = '0.00';
+    if (settled.isNotEmpty) {
+      deposit = _deposit(sumMoney(settled.map((t) => t['cash_amount'] as String)));
+      _handIns.add(_handIn(code,
+          at: DateTime.now(),
+          cash: deposit,
+          cashItems: [
+            for (final t in settled)
+              if (aboveZero(t['cash_amount'] as String)) _cashItem(t, t['cash_amount'] as String),
+          ],
+          electronicItems: List.of(_electronicItems),
+          paymentMethod: paymentMethod,
+          notes: notes));
+      _electronicItems.clear();
     }
     return CodSubmitResult.bulk({
-      'transaction_code': 'TXN-COD-BULK-${DateTime.now().millisecondsSinceEpoch}',
-      'submitted_amount': submitted.toStringAsFixed(2),
+      'transaction_code': code,
+      'submitted_amount': sumMoney(settled.map((t) => t['cod_collected_amount'] as String)),
+      'cash_submitted': deposit,
+      'electronic_totals': totals,
       'payment_method': paymentMethod,
       'cod_in_hand_after': _totalPendingCod(),
-      'tasks_settled': settled,
+      'tasks_settled': settled.length,
+      'submitted_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<CodSubmitResult> confirmElectronic({String? notes}) async {
+    await _delay(400);
+    if (sumMoney([_doorRefunds]) != '0.00') {
+      throw ApiException(ApiErrorKind.validation,
+          'A refund paid at the door ($_doorRefunds QAR) is still open. '
+          'It is settled with your next cash hand-in.',
+          statusCode: 400);
+    }
+    if (_totalPendingCod() != '0.00') {
+      throw ApiException(ApiErrorKind.validation,
+          'You still hold ${_totalPendingCod()} QAR in cash. Submit the cash; '
+          'that also confirms your electronic payments.',
+          statusCode: 400);
+    }
+    if (_electronicItems.isEmpty) {
+      throw const ApiException(ApiErrorKind.validation,
+          'There is no electronic money to confirm since your last hand-in.',
+          statusCode: 400);
+    }
+    final totals = _electronicTotals();
+    final code = 'TXN-COD-CONFIRM-${DateTime.now().millisecondsSinceEpoch}';
+    _handIns.add(_handIn(code,
+        at: DateTime.now(),
+        cash: '0.00',
+        cashItems: [],
+        electronicItems: List.of(_electronicItems),
+        paymentMethod: '',
+        notes: notes));
+    _electronicItems.clear();
+    return CodSubmitResult.confirm({
+      'transaction_code': code,
+      'cash_submitted': '0.00',
+      'electronic_totals': totals,
       'submitted_at': DateTime.now().toIso8601String(),
     });
   }
@@ -423,6 +639,9 @@ class MockApiService implements ApiService {
   @override
   Future<Transaction> getTransaction(String code) async {
     await _delay(300);
+    for (final j in _handIns) {
+      if (j['transaction_code'] == code) return Transaction.fromJson(j);
+    }
     return Transaction.fromJson({
       'transaction_code': code, 'transaction_type': 'earning',
       'transaction_type_display': 'Delivery Earning', 'amount': '25',

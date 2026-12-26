@@ -42,9 +42,10 @@ abstract class ApiService {
   /// [receivedBy] and [otp] are optional handover checks (gap B12).
   /// Money is recorded as 2-decimal-place strings (QAR), never floats:
   /// [collectedAmount] is what the driver actually took; [paymentMethod]
-  /// (cash/pos/fawran) is required by the server when it is > 0. [paymentSplit]
+  /// (cash/pos/fawran/link) is required by the server when it is > 0. [paymentSplit]
   /// maps methods to the amounts that make up [collectedAmount]; its values
-  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran.
+  /// must sum to [collectedAmount]. [paymentReference] accompanies pos/fawran/link,
+  /// also as a part of a split.
   /// [feeUnpaidReason] (seller_pays/customer_refused) applies when the delivery
   /// fee was not collected. [refundPaid]/[refundAmount] record a refund handed
   /// to the customer. [signaturePath] is an optional signature image. [lat]/[lng]
@@ -150,14 +151,20 @@ abstract class ApiService {
   Future<CodPending> getPendingCod();
 
   /// Submits one task's collected COD to the office. Amount is decided by the
-  /// server, never sent by the client.
+  /// server, never sent by the client. [paymentSplit] ({method: amount}) says
+  /// which part was cash and which electronic; only the cash is deposited.
   Future<CodSubmitResult> submitCod(int taskId,
-      {String paymentMethod = 'cash', String? notes});
+      {String paymentMethod = 'cash', Map<String, String>? paymentSplit, String? notes});
 
   /// Submits several tasks' COD in one settlement. [paymentMethod] excludes
   /// `pos` (bank/atm/fawran/cash only).
   Future<CodSubmitResult> submitCodBulk(List<int> taskIds,
       {String paymentMethod = 'cash', String? notes});
+
+  /// With no cash to hand in, confirms the electronic payments since the last
+  /// hand-in (recorded as a hand-in of 0.00). The server refuses while cash is
+  /// still pending.
+  Future<CodSubmitResult> confirmElectronic({String? notes});
 
   /// A single transaction with its detail-only [Transaction.notes].
   Future<Transaction> getTransaction(String code);

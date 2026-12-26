@@ -300,6 +300,112 @@ void main() {
     expect(pending.totalPendingCod, '15644.00');
   });
 
+  test('Settle COD uses the cash amounts the server sends, with no second lookup', () async {
+    final api = make((_) => _json({
+          'count': 3,
+          'total_pending_cod': '150.00',
+          'tasks': [
+            {'task_id': 1, 'task_number': 'A', 'cod_collected_amount': '100.00', 'cash_amount': '100.00'},
+            {'task_id': 2, 'task_number': 'B', 'cod_collected_amount': '80.00', 'cash_amount': '50.00'},
+            {'task_id': 3, 'task_number': 'C', 'cod_collected_amount': '30.00', 'cash_amount': '0.00'},
+          ],
+          'electronic_items': [
+            {'task_id': 3, 'legs': [{'method': 'fawran', 'amount': '30.00'}]},
+          ],
+          'electronic_totals': {'fawran': '30.00'},
+        }));
+    await api.login('t@x.qa', 'pw');
+    final pending = await api.getPendingCod();
+    expect(pending.tasks.map((t) => t.taskId), [1, 2]);
+    expect(pending.tasks.map((t) => t.codCollectedAmount), ['100.00', '50.00']);
+    expect(pending.count, 2);
+    expect(pending.totalPendingCod, '150.00');
+    expect(pending.electronicItems.single.taskId, 3);
+    expect(pending.electronicTotals, {'fawran': '30.00'});
+    expect(sent.where((r) => r.url.path.endsWith('driver/cash')), isEmpty);
+  });
+
+  test('a cash amount missing on any job falls back to the hand-in lookup', () async {
+    final api = make((r) => r.url.path.endsWith('driver/cash')
+        ? _json({'handin': {'1': '60.00', '2': '70.00'}})
+        : _json({
+            'count': 2,
+            'total_pending_cod': '130.00',
+            'tasks': [
+              {'task_id': 1, 'task_number': 'A', 'cod_collected_amount': '100.00', 'cash_amount': '0.00'},
+              {'task_id': 2, 'task_number': 'B', 'cod_collected_amount': '80.00'},
+            ],
+          }));
+    await api.login('t@x.qa', 'pw');
+    final pending = await api.getPendingCod();
+    expect(pending.tasks.map((t) => t.codCollectedAmount), ['60.00', '70.00']);
+    expect(to('driver/cash').method, 'GET');
+  });
+
+  Map<String, dynamic> job(int id, String cash, [Object? needsHandin]) => {
+        'task_id': id,
+        'task_number': 'T$id',
+        'cod_collected_amount': '80.00',
+        'cash_amount': cash,
+        if (needsHandin != null) 'needs_handin': needsHandin,
+      };
+
+  test('needs_handin decides which jobs are handed in, whatever their cash', () async {
+    final api = make((_) => _json({
+          'tasks': [
+            job(1, '0.00', true), // refunded in full: still has to be closed
+            job(2, '40.00', false),
+            job(3, '0.00'),
+            job(4, '40.00'),
+          ],
+        }));
+    await api.login('t@x.qa', 'pw');
+    final pending = await api.getPendingCod();
+    expect(pending.tasks.map((t) => t.taskId), [1, 4]);
+    expect(pending.tasks.map((t) => t.codCollectedAmount), ['0.00', '40.00']);
+    expect(pending.tasks.first.needsHandin, isTrue);
+    expect(pending.count, 2);
+    expect(sent.where((r) => r.url.path.endsWith('driver/cash')), isEmpty);
+  });
+
+  test('a malformed cash amount falls back to the hand-in lookup', () async {
+    final api = make((r) => r.url.path.endsWith('driver/cash')
+        ? _json({'handin': {'1': '60.00'}})
+        : _json({
+            'tasks': [job(1, 'abc', true), job(2, '40.00', true)],
+          }));
+    await api.login('t@x.qa', 'pw');
+    final pending = await api.getPendingCod();
+    expect(pending.tasks.map((t) => t.codCollectedAmount), ['60.00']);
+    expect(to('driver/cash').method, 'GET');
+  });
+
+  test('with no jobs to hand in, the electronic items are still listed', () async {
+    final api = make((_) => _json({
+          'count': 0,
+          'tasks': [],
+          'electronic_items': [
+            {'task_id': 3, 'legs': [{'method': 'fawran', 'amount': '30.00'}]},
+          ],
+          'electronic_totals': {'fawran': '30.00'},
+        }));
+    await api.login('t@x.qa', 'pw');
+    final pending = await api.getPendingCod();
+    expect(pending.tasks, isEmpty);
+    expect(pending.electronicItems.single.taskId, 3);
+    expect(pending.electronicTotals, {'fawran': '30.00'});
+  });
+
+  test('a split and a confirmation go to the wallet API', () async {
+    final api = make((r) => _json({'transaction_code': 'TXN-1'}));
+    await api.login('t@x.qa', 'pw');
+    await api.submitCod(7, paymentSplit: {'cash': '300.00', 'fawran': '200.00'});
+    expect(jsonDecode(to('driver/cod/submit/').body)['payment_split'],
+        {'cash': '300.00', 'fawran': '200.00'});
+    expect((await api.confirmElectronic(notes: 'ok')).transactionCode, 'TXN-1');
+    expect(to('driver/cod/confirm-electronic/').headers['Authorization'], 'Token tok1');
+  });
+
   test('weekly figures count finished jobs only', () {
     const s = DriverStats(totalDeliveries: 6, completedDeliveries: 4, successRate: 66.7);
     expect(s.finishedDeliveries, 4);

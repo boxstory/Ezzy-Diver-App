@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../config/settle_methods.dart';
+import '../models/json_utils.dart';
 import '../models/order.dart';
 import '../services/proof_camera.dart';
 import '../theme.dart';
@@ -64,7 +66,7 @@ class ProofDraft {
   final String fee; // collect.fee; '0.00' when there is no separate fee
   final bool hasPhoto;
   final String amount; // raw amount-collected text
-  final String method; // cash|pos|fawran, '' when unselected
+  final String method; // cash|pos|fawran|link, '' when unselected
   final bool splitEnabled;
   final Map<String, String> split; // method -> amount text (only when split on)
   final bool feeCollected; // true = customer paid the fee (no reason needed)
@@ -138,9 +140,10 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
   final _otp = TextEditingController();
   final _reference = TextEditingController();
   late final TextEditingController _amount;
-  final _splitCash = TextEditingController();
-  final _splitPos = TextEditingController();
-  final _splitFawran = TextEditingController();
+  /// One per split part that can be shown.
+  late final _splitParts = {
+    for (final m in _offered(widget.again?.paymentSplit?.keys ?? const [])) m: TextEditingController(),
+  };
   late final TextEditingController _refund;
 
   String _method = '';
@@ -169,9 +172,9 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
     _reference.text = last.paymentReference ?? '';
     _method = last.paymentMethod ?? '';
     _splitEnabled = last.paymentSplit != null;
-    _splitCash.text = last.paymentSplit?['cash'] ?? '';
-    _splitPos.text = last.paymentSplit?['pos'] ?? '';
-    _splitFawran.text = last.paymentSplit?['fawran'] ?? '';
+    for (final MapEntry(:key, :value) in _splitParts.entries) {
+      value.text = last.paymentSplit?[key] ?? '';
+    }
     _feeCollected = last.feeUnpaidReason == null;
     _feeUnpaidReason = last.feeUnpaidReason;
     _refundPaid = last.refundPaid;
@@ -183,24 +186,21 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
     _otp.dispose();
     _reference.dispose();
     _amount.dispose();
-    _splitCash.dispose();
-    _splitPos.dispose();
-    _splitFawran.dispose();
+    for (final c in _splitParts.values) {
+      c.dispose();
+    }
     _refund.dispose();
     super.dispose();
   }
 
-  Map<String, String> get _split {
-    final m = <String, String>{};
-    void add(String k, TextEditingController c) {
-      final v = c.text.trim();
-      if (v.isNotEmpty) m[k] = v;
-    }
-    add('cash', _splitCash);
-    add('pos', _splitPos);
-    add('fawran', _splitFawran);
-    return m;
-  }
+  Map<String, String> get _split => {
+        for (final MapEntry(:key, :value) in _splitParts.entries)
+          if (value.text.trim().isNotEmpty) key: value.text.trim(),
+      };
+
+  /// The methods that are on, then any that is off but was already entered.
+  List<String> _offered(Iterable<String> entered) =>
+      [...kEnabledSplitMethods, ...entered.where((m) => !kEnabledSplitMethods.contains(m))];
 
   ProofDraft get _draft => ProofDraft(
         hasCollect: _hasCollect,
@@ -216,7 +216,11 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
 
   bool get _amountIsZero => _draft.amountIsZero;
   bool get _amountPositive => _draft.methodNeeded;
-  bool get _showReference => _amountPositive && (_method == 'pos' || _method == 'fawran');
+  /// The main method, or a part of the split, is one the customer pays electronically.
+  bool get _showReference => _amountPositive && (_methodHasReference || _splitHasReference);
+  bool get _methodHasReference => const ['pos', 'fawran', 'link'].contains(_method);
+  bool get _splitHasReference =>
+      _splitEnabled && _split.entries.any((e) => e.key != 'cash' && aboveZero(e.value));
   bool get _hasFee => _hasCollect && _collect!.fee != '0.00';
 
   static int _dirhams(String s) => ((double.tryParse(s.trim()) ?? 0) * 100).round();
@@ -575,31 +579,20 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
                   filled: true,
                   fillColor: Colors.white,
                   border: OutlineInputBorder()),
-              items: const [
-                DropdownMenuItem(value: 'cash', child: Text('Cash')),
-                DropdownMenuItem(value: 'pos', child: Text('Card / POS')),
-                DropdownMenuItem(value: 'fawran', child: Text('Fawran')),
+              items: [
+                for (final m in _offered([if (widget.again?.paymentMethod case final m?) m]))
+                  DropdownMenuItem(value: m, child: Text(kMethodNames[m] ?? m)),
               ],
               onChanged: (v) => setState(() => _method = v ?? ''),
             ),
-            if (_showReference) ...[
-              const SizedBox(height: 8),
-              TextField(
-                controller: _reference,
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                    labelText: 'Payment reference',
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder()),
-              ),
-            ],
+            if (_methodHasReference) _referenceField(),
             _switchRow('Customer paid two ways', _splitEnabled,
                 (v) => setState(() => _splitEnabled = v)),
             if (_splitEnabled) ...[
-              _splitField('Cash', _splitCash),
-              _splitField('Card / POS', _splitPos),
-              _splitField('Fawran', _splitFawran),
+              for (final m in _offered(widget.again?.paymentSplit?.keys ?? const []))
+                _splitField(kMethodNames[m] ?? m, _splitParts[m]!),
+              // Below the parts, so they stay put while the driver types.
+              if (!_methodHasReference && _splitHasReference) _referenceField(),
               if (!_draft.splitBalances)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -629,6 +622,19 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
               ),
           ],
         ]),
+      );
+
+  Widget _referenceField() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: TextField(
+          controller: _reference,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+              labelText: 'Payment reference',
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder()),
+        ),
       );
 
   Widget _refundCard(BuildContext context) => _card(

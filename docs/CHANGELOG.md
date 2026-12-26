@@ -9,6 +9,42 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
   purpose; they now go on duty first. Tests only, no app change.
 
 ## 2026-12-25
+- backend(cod): Edit COD shows an existing split and replaces it only after staff confirm; before, it reported success
+  and kept the split. Also: a database default for `cod_link_after` (migration `fleet/0083`), bulk hand-in takes the same
+  methods as a single one, and a hand-in emptied by staff is worded correctly (backend repo, commits `5abb9ab2`,
+  `d5f583e4`, `d0b0fccb`, `56e0717a`, `59f599d1`).
+- fix(cod): the COD tab reloads after a hand-in and shows payment link money; the delivery dialog offers a reference
+  field when part of a split is electronic; the PDF slip says how the money was handed in and that it is final only
+  after the office checks it (commit `2057ccb`).
+- feat(cod): a COD hand-in opens as one statement on the transaction page: cash orders, electronic payments with
+  references, adjustment and total. "Share slip" there and on Settle COD makes a PDF without customer names or phones
+  (new packages `pdf` and `printing`). Settle COD asks before a saved split is removed and no longer says "All COD
+  settled" while cash or a door refund is open (commits `957f677`, `3a54218`). Not tried on a device yet.
+- backend(cod): when the office adds or removes an order on a hand-in, only the cash part is counted, and a refund booked
+  after the hand-in no longer lowers it (backend repo, commits `f7ef1b0f`, `8c923985`).
+- feat(cod): the delivery dialog offers only Cash and Fawran, also when the customer pays two ways; an entry already
+  saved as Card keeps its value, and payment link is ready but hidden (commit `750a6ef`).
+- feat(cod): the Settle COD screen shows the cash to hand in and the electronic payments together, can split one
+  order into cash and Fawran, and can confirm electronic payments when no cash is held (commits `f17f7b9`,
+  `df76aa1`, `d8de587`). Card, payment link and ATM cannot be chosen yet. Not tried on a device yet.
+- backend(cod): a transaction's detail now carries a statement for a COD hand-in: cash orders, electronic
+  payments, adjustment and total (backend repo, commit `f67f9033`). Not in the app yet.
+- backend(cod): the pending COD list says which jobs still need handing in and which door refunds the next
+  hand-in takes off (backend repo, commit `726fc26c`).
+- feat(cod): the app can read and send the cash and electronic parts of a COD hand-in (models and API services;
+  commits `5fd99fd` to `b3dd672`). The screens do not use it yet.
+- backend(cod): the office Cash Ledger and Collect COD lists show the Fawran, link and card money each hand-in
+  closed, and rejecting a 0.00 hand-in is worded correctly (backend repo, commits `492481f4`, `befeca85`).
+- backend(cod): hand-in replies give the cash really deposited and the Fawran, link and card totals; a driver
+  with no cash can confirm electronic payments with a 0.00 hand-in (backend repo, commits `0a6f44e3`,
+  `74bc87cd`). Not in the app yet.
+- backend(cod): a single COD hand-in can say which part was cash and which was electronic; only the cash is
+  deposited and the change goes on the order history (backend repo, up to commit `7fde8d1c`). Not in the app yet.
+- backend(cod): the pending COD list (`driver/cod/pending/`) now gives each job's cash part and lists
+  every Fawran, link and card payment since the last hand-in, with totals (backend repo, commits `618c8a34`,
+  `306485e9`). The app does not show them yet.
+- backend(cod): payment link recognised across books, driver API, partial delivery and office pages
+  (backend repo, commit `18697d88`; needs migration `delivery/0064`). Drivers cannot pick it yet.
 - fix(auth): signing out (idle, manual or a session the server rejects) now closes every open page,
   sheet and dialog, so customer details no longer stay on screen over the login page.
   `lib/screens/home_shell.dart`, `test/idle_logout_test.dart`.
