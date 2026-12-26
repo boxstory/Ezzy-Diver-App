@@ -34,7 +34,8 @@ void main() {
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => OrdersProvider(api, OfflineQueue())..orders = [order]),
-        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+        // Delivery details only open while on duty.
+        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))..onDuty = true),
       ],
       child: MaterialApp(home: Scaffold(body: TaskCard(order: order))),
     ));

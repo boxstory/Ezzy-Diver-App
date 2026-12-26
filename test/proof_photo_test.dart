@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezzy_delivery/models/order.dart';
+import 'package:ezzy_delivery/services/location_service.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
+import 'package:ezzy_delivery/state/duty_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
 import 'package:ezzy_delivery/widgets/task_card.dart';
 
@@ -43,8 +45,12 @@ void main() {
   testWidgets('proof photo is keyed by order id + updatedAt, not the signed URL', (tester) async {
     final spy = _SpyOrders()..orders = [_deliveredOrder()];
     await tester.pumpWidget(
-      ChangeNotifierProvider<OrdersProvider>.value(
-        value: spy,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<OrdersProvider>.value(value: spy),
+          // Delivery details only open while on duty.
+          ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(MockApiService()))..onDuty = true),
+        ],
         child: MaterialApp(home: Scaffold(body: TaskCard(order: _deliveredOrder()))),
       ),
     );
@@ -61,8 +67,12 @@ void main() {
   testWidgets('an expired/broken proof link triggers exactly one silent refresh', (tester) async {
     final spy = _SpyOrders()..orders = [_deliveredOrder()];
     await tester.pumpWidget(
-      ChangeNotifierProvider<OrdersProvider>.value(
-        value: spy,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<OrdersProvider>.value(value: spy),
+          // Delivery details only open while on duty.
+          ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(MockApiService()))..onDuty = true),
+        ],
         child: MaterialApp(home: Scaffold(body: TaskCard(order: _deliveredOrder()))),
       ),
     );

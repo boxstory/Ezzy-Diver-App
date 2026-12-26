@@ -80,7 +80,7 @@ void main() {
   });
 
   testWidgets('return-to-client order without phone hides Call/WhatsApp', (tester) async {
-    await _open(tester, _order(place: const Place(zone: '10', isCustomer: false)));
+    await _open(tester, _order(place: const Place(zone: '10', isCustomer: false)), onDuty: true);
     expect(find.byTooltip('Call customer'), findsNothing);
     expect(find.byTooltip('WhatsApp'), findsNothing);
     expect(find.text('Waze'), findsNothing);
@@ -95,7 +95,8 @@ void main() {
     await tester.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider<OrdersProvider>.value(value: orders),
-        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+        // Delivery details only open while on duty.
+        ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))..onDuty = true),
       ],
       child: MaterialApp(
         home: Scaffold(

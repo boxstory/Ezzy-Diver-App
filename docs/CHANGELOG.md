@@ -4,6 +4,10 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-26
+- test(duty): fixed 15 tests that still opened delivery details off duty, which the duty gate blocks on
+  purpose; they now go on duty first. Tests only, no app change.
+
 ## 2026-12-25
 - fix(auth): signing out (idle, manual or a session the server rejects) now closes every open page,
   sheet and dialog, so customer details no longer stay on screen over the login page.

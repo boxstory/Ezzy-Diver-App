@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezzy_delivery/models/order.dart';
+import 'package:ezzy_delivery/services/location_service.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
+import 'package:ezzy_delivery/state/duty_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
 import 'package:ezzy_delivery/state/home_provider.dart';
 import 'package:ezzy_delivery/state/notifications_provider.dart';
@@ -52,6 +54,8 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider(create: (_) => OrdersProvider(MockApiService(), OfflineQueue())..orders = [order]),
+          // Delivery details only open while on duty.
+          ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(MockApiService()))..onDuty = true),
         ],
         child: MaterialApp(
           home: Scaffold(

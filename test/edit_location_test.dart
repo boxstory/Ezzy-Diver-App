@@ -68,7 +68,8 @@ Future<_SpyOrders> _openSheet(WidgetTester tester, Order order, {DutyProvider? d
   await tester.pumpWidget(MultiProvider(
     providers: [
       ChangeNotifierProvider<OrdersProvider>.value(value: spy),
-      ChangeNotifierProvider<DutyProvider>(create: (_) => duty ?? DutyProvider(LocationService(api))),
+      // Delivery details only open while on duty.
+      ChangeNotifierProvider<DutyProvider>(create: (_) => (duty ?? DutyProvider(LocationService(api)))..onDuty = true),
     ],
     child: MaterialApp(
       home: Scaffold(
@@ -195,6 +196,7 @@ void main() {
 
   testWidgets('Edit Loc button is absent for non-customer stops', (tester) async {
     await _openSheet(tester, _ord(false));
+    expect(find.byType(TaskDetailSheet), findsOneWidget);
     expect(find.text('Edit Loc'), findsNothing);
   });
 

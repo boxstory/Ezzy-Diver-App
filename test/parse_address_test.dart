@@ -89,7 +89,8 @@ Future<_SpyOrders> _openSheet(WidgetTester tester, ApiService api, Order order) 
     providers: [
       Provider<ApiService>.value(value: api),
       ChangeNotifierProvider<OrdersProvider>.value(value: spy),
-      ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))),
+      // Delivery details only open while on duty.
+      ChangeNotifierProvider(create: (_) => DutyProvider(LocationService(api))..onDuty = true),
     ],
     child: MaterialApp(
       home: Scaffold(
