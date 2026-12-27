@@ -147,19 +147,27 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
   Widget _row(String label, String value, {bool strong = false}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
+              flex: 2,
               child: Text(label,
                   style: TextStyle(
                       color: strong ? context.ez.textStrong : context.ez.textMuted,
                       fontSize: 13.5,
                       fontWeight: strong ? FontWeight.w700 : FontWeight.w400)),
             ),
-            Text(value,
-                style: TextStyle(
-                    color: context.ez.textStrong,
-                    fontSize: 13.5,
-                    fontWeight: strong ? FontWeight.w800 : FontWeight.w600)),
+            const SizedBox(width: 12),
+            // A long note or reference wraps instead of running off the screen.
+            Expanded(
+              flex: 3,
+              child: Text(value,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                      color: context.ez.textStrong,
+                      fontSize: 13.5,
+                      fontWeight: strong ? FontWeight.w800 : FontWeight.w600)),
+            ),
           ],
         ),
       );

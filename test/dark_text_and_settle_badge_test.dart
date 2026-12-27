@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezzy_delivery/models/driver_work.dart';
+import 'package:ezzy_delivery/models/settlement.dart';
 import 'package:ezzy_delivery/screens/cod_screen.dart';
 import 'package:ezzy_delivery/screens/home_screen.dart';
 import 'package:ezzy_delivery/screens/settlement_detail_screen.dart';
@@ -26,6 +27,14 @@ class _HandinApi extends MockApiService {
   Future<CashSummary?> getCashSummary() async => CashSummary.fromJson({'handin': handin});
 }
 
+class _LongNoteApi extends MockApiService {
+  static const note = 'Paid by bank transfer after the office checked every order of the week with the driver.';
+  @override
+  Future<Settlement> getSettlement(String code) async => Settlement.fromJson({
+        'settlement_code': code, 'net_amount': '100.00', 'gross_earnings': '100.00', 'notes': note,
+      });
+}
+
 double _contrast(Color a, Color b) {
   final x = a.computeLuminance(), y = b.computeLuminance();
   return (max(x, y) + 0.05) / (min(x, y) + 0.05);
@@ -34,8 +43,8 @@ double _contrast(Color a, Color b) {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<void> open(WidgetTester tester, Widget screen, {MockApiService? api, bool dark = false, double width = 400}) async {
-    tester.view.physicalSize = Size(width, 2400);
+  Future<void> open(WidgetTester tester, Widget screen, {MockApiService? api, bool dark = false}) async {
+    tester.view.physicalSize = const Size(400, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final a = api ?? MockApiService();
@@ -81,8 +90,7 @@ void main() {
     });
 
     testWidgets('settlement details can be read in $mode mode', (tester) async {
-      // Wide: a long value does not wrap on this page yet.
-      await open(tester, const SettlementDetailScreen(code: 'STL-1'), dark: dark, width: 900);
+      await open(tester, const SettlementDetailScreen(code: 'STL-1'), dark: dark);
       final cards = find.byType(FleetCard);
       expect(cards, findsWidgets);
       for (final c in tester.widgetList<FleetCard>(cards)) {
@@ -90,6 +98,20 @@ void main() {
       }
     });
   }
+
+  testWidgets('a long settlement value wraps inside the card', (tester) async {
+    await open(tester, const SettlementDetailScreen(code: 'STL-1'), api: _LongNoteApi());
+    expect(tester.takeException(), isNull);
+    final note = find.text(_LongNoteApi.note);
+    final card = find.ancestor(of: note, matching: find.byType(FleetCard));
+    expect(tester.getRect(note).right, lessThanOrEqualTo(tester.getRect(card).right));
+    expect(tester.getSize(find.text('Notes')).width, greaterThan(40)); // the label is not squeezed out
+    // A short value still ends at the right edge, in line with the long one.
+    final breakdown = find.ancestor(of: find.text('Breakdown'), matching: find.byType(FleetCard));
+    final amount = find.descendant(of: breakdown, matching: find.text('100.00 QAR')).first;
+    expect(tester.widget<Text>(amount).textAlign, TextAlign.end);
+    expect(tester.getRect(amount).right, tester.getRect(note).right);
+  });
 
   testWidgets('the settlement help on the COD tab can be read in dark mode', (tester) async {
     await open(tester, const CodScreen(), dark: true);
