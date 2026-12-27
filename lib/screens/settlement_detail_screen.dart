@@ -110,10 +110,10 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
                 title: 'Transactions',
                 icon: Icons.receipt_long,
                 child: s.transactions.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text('No transactions in this settlement.',
-                            style: TextStyle(color: EzzyColors.grey500)))
+                            style: TextStyle(color: context.ez.textMuted)))
                     : Column(children: [
                         for (final t in s.transactions)
                           FleetListItem(
@@ -151,13 +151,13 @@ class _SettlementDetailScreenState extends State<SettlementDetailScreen> {
             Expanded(
               child: Text(label,
                   style: TextStyle(
-                      color: strong ? EzzyColors.grey900 : EzzyColors.grey500,
+                      color: strong ? context.ez.textStrong : context.ez.textMuted,
                       fontSize: 13.5,
                       fontWeight: strong ? FontWeight.w700 : FontWeight.w400)),
             ),
             Text(value,
                 style: TextStyle(
-                    color: EzzyColors.grey900,
+                    color: context.ez.textStrong,
                     fontSize: 13.5,
                     fontWeight: strong ? FontWeight.w800 : FontWeight.w600)),
           ],

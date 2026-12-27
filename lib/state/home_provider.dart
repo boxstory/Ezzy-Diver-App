@@ -16,6 +16,11 @@ class HomeProvider extends ChangeNotifier {
 
   /// Collections by payment method; null when the server does not send it.
   CashSummary? cash;
+
+  /// Orders with cash to hand in. The dashboard's own count also holds orders paid
+  /// fully by Fawran or card, so it is used only when the server sends no cash list.
+  int? get ordersToSettle => cash?.handin?.length ?? stats?.pendingCodCount;
+
   bool isLoading = false;
   String? error;
 

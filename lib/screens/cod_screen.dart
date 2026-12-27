@@ -72,7 +72,7 @@ class _CodScreenState extends State<CodScreen> {
     // of recently collected COD (lossless, in minor units) when the dashboard
     // hasn't loaded.
     final inHand = home.stats?.codInHand ?? collectedSum;
-    final toSettle = home.stats?.pendingCodCount ?? collected.length;
+    final toSettle = home.ordersToSettle ?? collected.length;
 
     return Scaffold(
       appBar: AppBar(
@@ -132,10 +132,10 @@ class _CodScreenState extends State<CodScreen> {
                       EzzyPageRoute(builder: (_) => const EarningsScreen())),
                   child: const Text('Earnings'),
                 ),
-                child: const Text(
+                child: Text(
                   'Hand the cash you are holding to the office. Settled amounts move '
                   'into your wallet and appear in Earnings.',
-                  style: TextStyle(color: EzzyColors.grey600, fontSize: 13.5),
+                  style: TextStyle(color: context.ez.textMuted, fontSize: 13.5),
                 ),
               ),
               const SizedBox(height: 16),
@@ -228,6 +228,6 @@ class _EmptyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Text(text, style: const TextStyle(color: EzzyColors.grey500)),
+        child: Text(text, style: TextStyle(color: context.ez.textMuted)),
       );
 }

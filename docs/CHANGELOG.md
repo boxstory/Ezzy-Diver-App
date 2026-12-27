@@ -4,6 +4,12 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-27
+- fix(ui): the text on the transaction and settlement pages, and the help text on the COD tab, can be read in dark mode;
+  it used fixed dark greys instead of the theme's colours.
+- fix(cod): the "to settle" badge on Home and the COD tab counts only orders with cash to hand in, not orders paid fully
+  by Fawran or card. An older server without the cash list keeps its own count.
+
 ## 2026-12-26
 - test(duty): fixed 15 tests that still opened delivery details off duty, which the duty gate blocks on
   purpose; they now go on duty first. Tests only, no app change.

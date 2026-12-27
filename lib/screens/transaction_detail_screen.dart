@@ -135,12 +135,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           children: [
             SizedBox(
               width: 130,
-              child: Text(label, style: const TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+              child: Text(label, style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
             ),
             Expanded(
               child: Text(value,
-                  style: const TextStyle(
-                      color: EzzyColors.grey900, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  style: TextStyle(
+                      color: context.ez.textStrong, fontSize: 13.5, fontWeight: FontWeight.w600)),
             ),
           ],
         ),

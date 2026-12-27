@@ -107,7 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 4),
         Text("Here's your day at a glance.", style: TextStyle(color: context.ez.textMuted)),
         const SizedBox(height: 16),
-        _wallet(s),
+        _wallet(s, p.ordersToSettle ?? 0),
         const SizedBox(height: 16),
         FleetCard(
           title: "Today's Deliveries",
@@ -252,12 +252,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _wallet(DriverStats s) => FleetWalletCard(
+  Widget _wallet(DriverStats s, int toSettle) => FleetWalletCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (s.pendingCodCount > 0)
+          if (toSettle > 0)
             Align(
               alignment: Alignment.centerRight,
-              child: FleetBadge('${s.pendingCodCount} to settle', tone: FleetTone.warning),
+              child: FleetBadge('$toSettle to settle', tone: FleetTone.warning),
             ),
           Row(children: [
             Expanded(child: _heroStat('COD In-Hand', s.codInHand)),
