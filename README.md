@@ -14,8 +14,8 @@ flutter run --dart-define=API_BASE_URL=https://your-server    # real backend
 flutter analyze && flutter test
 ```
 
-### No laptop? Build on GitHub
-Every push runs `.github/workflows/build.yml`: analyze, tests and a release APK. Open **Actions → latest run → Artifacts** to download `ezzy-delivery-apk` and install it on an Android phone. Once the backend is live, set a repository variable `API_BASE_URL` (**Settings → Secrets and variables → Actions → Variables**).
+### Checks on GitHub
+Every push runs `.github/workflows/build.yml`: analyze and tests. It does not build an APK, because that needs `google-services.json` and the release key, which are kept out of git. Build APKs on a machine that has both.
 
 ### Push notifications (optional)
 1. Create a Firebase project and add an Android app (`com.ezzy.ezzy_delivery`) and an iOS app.

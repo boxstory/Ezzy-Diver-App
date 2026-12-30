@@ -1,5 +1,5 @@
-# Builds and tests the app on every push, so it can be checked without a laptop (gap B11).
-# Download the APK from the run page: Actions -> latest run -> Artifacts.
+# Analyzes and tests the app on every push (gap B11). It does not build an APK: that needs
+# google-services.json and the release key, which are kept out of git. Build APKs locally.
 name: Build
 
 on:
@@ -28,10 +28,3 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Test
         run: flutter test
-      - name: Build APK
-        # Set a repository variable API_BASE_URL (Settings -> Variables) once your backend is live.
-        run: flutter build apk --release --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ezzy-delivery-apk
-          path: build/app/outputs/flutter-apk/app-release.apk

@@ -49,7 +49,7 @@ Status: ✅ fixed in the app · 🟡 partly fixed / needs the backend · ❌ ope
 | B8 | No admin or dispatcher side | Nobody can create or assign orders | ❌ (backend) | Left to the backend team, by agreement. |
 | B9 | AI key in the app | Key theft | ✅ | Fixed by A14. |
 | B10 | No way to contact the customer | Drivers need to reach recipients | ✅ | Tap-to-call when the order has a phone number (A15). |
-| B11 | Never built or tested on a device | Unknown compile and runtime errors | 🟡 | Added the GitHub Actions workflow `.github/workflows/build.yml`. Every push runs analyze, the tests and an APK build, so the APK can be downloaded from GitHub on a phone. **This code has still not been compiled**: check the first Actions run. |
+| B11 | Never built or tested on a device | Unknown compile and runtime errors | 🟡 | Added the GitHub Actions workflow `.github/workflows/build.yml`. Every push runs analyze and the tests. APKs are built locally, not on GitHub. |
 | B12 | No customer signature or OTP at handover | Disputes over "not received" | ✅ (app) | The proof dialog adds optional *Received by* and *Delivery code* fields, sent with the photo. The server decides which orders need a code and checks it. A drawn signature was not added. |
 | B13 | No crash reporting or analytics | Bugs in the field go unseen | ✅ (app) | `ErrorReporter` catches uncaught errors and sends them to `POST /app/errors`, at most 5 a minute. Swapping in Sentry or Crashlytics later is a one-file change. |
 | B14 | iOS and Android permission texts not set | The camera crashes on iOS without them | ✅ | `scripts/setup_platforms.sh` creates `android/` and `ios/`, then adds the camera, photo, location, notification, `tel` and `https` entries. CI runs it automatically. |

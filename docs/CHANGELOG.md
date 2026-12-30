@@ -4,6 +4,10 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2026-12-30
+- ci: GitHub now runs only analyze and the tests; the APK build and download are gone, because the build needs
+  `google-services.json`, which is not in git. APKs are built locally. No app change.
+
 ## 2026-12-27
 - fix(ui): a long note or reference on the settlement page wraps instead of running off the right edge.
 - fix(ui): the text on the transaction and settlement pages, and the help text on the COD tab, can be read in dark mode;
