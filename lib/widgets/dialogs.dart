@@ -77,6 +77,20 @@ class ProofDraft {
   bool get amountValid => _moneyRe.hasMatch(amount.trim());
   bool get amountIsZero => amountValid && sumMoney([amount.trim()]) == '0.00';
   bool get methodNeeded => amountValid && !amountIsZero;
+
+  /// The method sent as the main one. A split names it itself: its largest part,
+  /// the first on a tie, as the server works it out.
+  String get mainMethod {
+    if (!splitEnabled) return method;
+    var main = '';
+    var most = 0.0;
+    for (final MapEntry(:key, :value) in split.entries) {
+      final amount = double.tryParse(value.trim()) ?? 0;
+      if (amount > most) (main, most) = (key, amount);
+    }
+    return main;
+  }
+
   bool get feeReasonNeeded => hasCollect && fee != '0.00' && !feeCollected;
 
   /// When a split is on, its parts must sum exactly to the collected amount.
@@ -90,7 +104,7 @@ class ProofDraft {
     if (!hasPhoto) return false;
     if (!hasCollect) return true;
     if (!amountValid || amountIsZero) return false;
-    if (methodNeeded && method.isEmpty) return false;
+    if (methodNeeded && mainMethod.isEmpty) return false;
     if (!splitBalances) return false;
     if (feeReasonNeeded && (feeUnpaidReason == null || feeUnpaidReason!.isEmpty)) return false;
     return true;
@@ -218,7 +232,7 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
   bool get _amountPositive => _draft.methodNeeded;
   /// The main method, or a part of the split, is one the customer pays electronically.
   bool get _showReference => _amountPositive && (_methodHasReference || _splitHasReference);
-  bool get _methodHasReference => const ['pos', 'fawran', 'link'].contains(_method);
+  bool get _methodHasReference => !_splitEnabled && const ['pos', 'fawran', 'link'].contains(_method);
   bool get _splitHasReference =>
       _splitEnabled && _split.entries.any((e) => e.key != 'cash' && aboveZero(e.value));
   bool get _hasFee => _hasCollect && _collect!.fee != '0.00';
@@ -293,7 +307,7 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
         otp: _otp.text.trim().isEmpty ? null : _otp.text.trim(),
         codCollected: _hasCollect && !_amountIsZero,
         collectedAmount: _hasCollect ? _amount.text.trim() : null,
-        paymentMethod: _amountPositive && _method.isNotEmpty ? _method : null,
+        paymentMethod: _amountPositive && _draft.mainMethod.isNotEmpty ? _draft.mainMethod : null,
         paymentSplit: _splitEnabled && _split.isNotEmpty ? _split : null,
         paymentReference:
             _showReference && _reference.text.trim().isNotEmpty ? _reference.text.trim() : null,
@@ -312,7 +326,7 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
     if (_hasCollect) {
       if (!_draft.amountValid) return 'Enter the amount collected.';
       if (_amountIsZero) return 'Amount is zero — mark it as a failed delivery instead.';
-      if (_draft.methodNeeded && _method.isEmpty) return 'Choose how the customer paid.';
+      if (_draft.methodNeeded && !_splitEnabled && _method.isEmpty) return 'Choose how the customer paid.';
       if (!_draft.splitBalances) return 'The split must add up to the amount collected.';
       if (_draft.feeReasonNeeded && (_feeUnpaidReason == null || _feeUnpaidReason!.isEmpty)) {
         return 'Say why the delivery fee was not collected.';
@@ -581,6 +595,8 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
             ),
           if (_amountPositive) ...[
             const SizedBox(height: 8),
+            // Paid two ways: the parts below say how, so there is nothing to choose.
+            if (!_splitEnabled)
             DropdownButtonFormField<String>(
               initialValue: _method.isEmpty ? null : _method,
               decoration: InputDecoration(
@@ -601,7 +617,7 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
               for (final m in _offered(widget.again?.paymentSplit?.keys ?? const []))
                 _splitField(kMethodNames[m] ?? m, _splitParts[m]!),
               // Below the parts, so they stay put while the driver types.
-              if (!_methodHasReference && _splitHasReference) _referenceField(),
+              if (_splitHasReference) _referenceField(),
               if (!_draft.splitBalances)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),

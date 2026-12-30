@@ -177,7 +177,7 @@ requires proof, `<Client> requires proof of delivery. Capture <what> before subm
 | 2.7 | Photo on a failed attempt: `/fail` also accepts multipart with an optional `photo` (JPEG, up to 10 MB). | A client can require a photo on failure. None does today; when one does, `/fail` without a photo returns 422 with the reason. | Task 6 |
 | 2.8 | Customer signature: `/proof` accepts an optional `signature` image file. | A client can require a signature. None does today; when one does, `/proof` without it returns 422. | Task 7 |
 | 2.9 | Login screen: label the field "Email or username", and add a "Forgot password?" link to `https://ezzydelivery.qa/password/reset/request/`. | 9 of 17 active drivers have no password set yet. The link sets one using a WhatsApp code. | Task 2 (login), reset page already live |
-| 2.10 | Contact log: new `POST /orders/{id}/contact` (details below). Evidence only; it never changes the order's status. | Proof that the driver tried to reach the customer, with call length, for disputes and SLA claims. | Requested |
+| 2.10 | Contact log: new `POST /orders/{id}/contact` (details below). Evidence only; it never changes the order's status. | Proof that the driver tried to reach the customer, with call length, for disputes and SLA claims. | Built 2026-12-30, not deployed yet |
 
 
 ### 2.10 Contact log: `POST /orders/{id}/contact`
@@ -227,7 +227,10 @@ Response: the updated order JSON, including a new `contact` block:
 }
 ```
 
-Server status: Requested.
+Server status: built 2026-12-30, not deployed yet (migration `driver_api.0005_contact_log`).
+
+As built: `contact` is `null` until the first report. `trackingUnavailable` stays `true` once any report
+had tracking off. Finished orders still accept reports. At most 200 attempts per request, each up to 86400 seconds.
 
 ---
 

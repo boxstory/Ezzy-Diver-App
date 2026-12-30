@@ -5,6 +5,12 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-30
+- backend(contact): the server now has `POST /orders/{id}/contact`, so call attempts are kept as evidence and come back
+  on the order. Before, they were lost. No app change; needs the server update and its migration.
+- fix(delivery): when the customer paid two ways, Confirm delivery no longer asks for a payment method too; the largest
+  part is sent as the main one, as the server does.
+- backend(cod): "Collected by method" counts an order paid two ways under both methods (it said "Fawran 0 orders,
+  20.00 QAR"). The totals still count it once. Needs the server update.
 - release: app version is now 1.3.0 (build 4), so the in-app updater can offer it over 1.2.0.
 - ci: GitHub now runs only analyze and the tests; the APK build and download are gone, because the build needs
   `google-services.json`, which is not in git. APKs are built locally. No app change.

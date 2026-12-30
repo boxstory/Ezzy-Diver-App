@@ -77,6 +77,7 @@ Routed by `HybridApiService` to `RestApiService`.
 | `updateOrderStatus` | POST | `orders/{id}/status` | start an order (`in_progress` only) |
 | `addProofOfDelivery` | POST | `orders/{id}/proof` | deliver: multipart photo (+ OTP, COD/payment, signature, GPS) |
 | `addFailureReason` | POST | `orders/{id}/fail` | mark failed (reason, reason code, photo, GPS) |
+| `logContactAttempts` | POST | `orders/{id}/contact` | call attempts as evidence (never changes the status) |
 | `postponeOrder` | POST | `orders/{id}/postpone` | reschedule to a future time |
 | `editOrderLocation` | POST | `orders/{id}/location` | correct the drop-off pin/zone/street/building |
 | `parseOrderAddress` | POST | `orders/{id}/parse` | AI address-parse preview (nothing saved) |

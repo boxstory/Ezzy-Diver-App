@@ -80,6 +80,15 @@ void main() {
       );
     });
 
+    test('a split needs no method of its own: its largest part is the method', () {
+      final d = draft(amount: '50.00', method: '', splitEnabled: true, split: {'cash': '20', 'fawran': '30'});
+      expect(d.canSave, isTrue);
+      expect(d.mainMethod, 'fawran');
+      // A tie goes to the first part, as on the server.
+      expect(draft(splitEnabled: true, split: {'cash': '125', 'fawran': '125'}).mainMethod, 'cash');
+      expect(draft(method: 'fawran').mainMethod, 'fawran');
+    });
+
     test('fee > 0 that was not collected needs an unpaid-fee reason', () {
       expect(draft(fee: '15.00', feeCollected: false, feeUnpaidReason: null).canSave, isFalse);
       expect(draft(fee: '15.00', feeCollected: false, feeUnpaidReason: 'seller_pays').canSave, isTrue);
@@ -210,12 +219,11 @@ void main() {
       const split = {'cash': '150.00', 'link': '100.00'};
       final result = await open(tester,
           again: const ProofResult('p.jpg', collectedAmount: '250.00', paymentMethod: 'link', paymentSplit: split));
-      expect(dropdown(tester).value, 'link');
-      expect(choices(tester), ['Cash', 'Fawran', 'Payment link']);
+      expect(find.byType(DropdownButton<String>), findsNothing); // the split says how he paid
       expect(splitFields(tester), ['Cash (QAR)', 'Fawran (QAR)', 'Payment link (QAR)']);
       await tester.enterText(find.widgetWithText(TextField, 'Payment reference'), 'LNK-1');
       await confirm(tester);
-      expect(result()?.paymentMethod, 'link');
+      expect(result()?.paymentMethod, 'cash'); // the largest part
       expect(result()?.paymentSplit, split);
       expect(result()?.paymentReference, 'LNK-1');
     });
@@ -250,6 +258,22 @@ void main() {
       await confirm(tester);
       expect(result()?.paymentMethod, 'cash');
       expect(result()?.paymentReference, 'FW-1');
+    });
+
+    testWidgets('paid two ways: no payment method is asked for', (tester) async {
+      final result = await open(tester);
+      expect(find.text('Choose how the customer paid.'), findsOneWidget);
+      await tester.tap(find.byType(Switch));
+      await tester.pump();
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.text('Choose how the customer paid.'), findsNothing);
+      expect(find.text('The split must add up to the amount collected.'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Cash (QAR)'), '100');
+      await tester.enterText(find.widgetWithText(TextField, 'Fawran (QAR)'), '150');
+      await tester.pump();
+      await confirm(tester);
+      expect(result()?.paymentMethod, 'fawran');
+      expect(result()?.paymentSplit, {'cash': '100', 'fawran': '150'});
     });
 
     testWidgets('the reference of a split stays optional', (tester) async {
