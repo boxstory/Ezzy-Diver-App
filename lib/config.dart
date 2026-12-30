@@ -54,6 +54,9 @@ class AppConfig {
   /// How often the order list refreshes itself while the app is open (gap 12).
   static const pollInterval = Duration(seconds: 45);
 
+  /// How soon the order list is asked for again while there is no connection.
+  static const offlineRetryInterval = Duration(seconds: 10);
+
   /// Minimum time between two location pings while on duty (gap B4).
   static const locationInterval = Duration(seconds: 60);
 }

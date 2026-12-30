@@ -189,7 +189,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(children: [
-          Text(label, style: const TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+          Text(label, style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
           const Spacer(),
           Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
         ]),

@@ -7,6 +7,7 @@ import '../models/transaction.dart';
 import '../state/earnings_provider.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
+import '../widgets/fmt.dart';
 import 'transaction_detail_screen.dart';
 import 'settlement_detail_screen.dart';
 
@@ -71,7 +72,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
           const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 13)),
           const SizedBox(height: 6),
           Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-            Text(s.totalLifetimeEarnings,
+            Text(amount2(s.totalLifetimeEarnings),
                 style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
             const SizedBox(width: 6),
             const Text('QAR', style: TextStyle(color: Colors.white70)),
@@ -79,9 +80,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              _wStat('COD In-Hand', '${s.codInHand} QAR'),
-              _wStat('Pending', '${s.pendingEarnings} QAR'),
-              _wStat('Available', '${s.availableCredit} QAR'),
+              _wStat('COD In-Hand', '${amount2(s.codInHand)} QAR'),
+              _wStat('Pending', '${amount2(s.pendingEarnings)} QAR'),
+              _wStat('Available', '${amount2(s.availableCredit)} QAR'),
             ],
           ),
           if (s.isWalletWarning || s.isWalletBlocked) ...[
@@ -140,12 +141,12 @@ class _EarningsScreenState extends State<EarningsScreen> {
         Expanded(
             child: FleetStatTile(
                 icon: Icons.payments, tone: FleetTone.success,
-                value: s.earningsThisPeriod, label: 'This Period (QAR)')),
+                value: amount2(s.earningsThisPeriod), label: 'This Period (QAR)')),
         const SizedBox(width: 12),
         Expanded(
             child: FleetStatTile(
                 icon: Icons.account_balance_wallet, tone: FleetTone.warning,
-                value: s.pendingSettlementAmount, label: 'To Settle (QAR)')),
+                value: amount2(s.pendingSettlementAmount), label: 'To Settle (QAR)')),
       ],
     );
   }
@@ -154,9 +155,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
         title: 'Transactions',
         icon: Icons.receipt_long,
         child: txns.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No transactions yet.', style: TextStyle(color: EzzyColors.grey500)))
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('No transactions yet.', style: TextStyle(color: context.ez.textMuted)))
             : Column(children: [
                 for (final t in txns)
                   FleetListItem(
@@ -171,7 +172,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => TransactionDetailScreen(code: t.code))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('${t.signedAmount} QAR',
+                      Text('${t.isOut ? '-' : '+'}${amount2(t.signedAmount.replaceFirst(RegExp('^[+-]'), ''))} QAR',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: t.isCustomerCash
@@ -179,7 +180,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                   : t.isOut
                                       ? EzzyColors.danger
                                       : EzzyColors.success)),
-                      const Icon(Icons.chevron_right, color: EzzyColors.grey400),
+                      Icon(Icons.chevron_right, color: context.ez.textFaint),
                     ]),
                   ),
               ]),
@@ -189,22 +190,22 @@ class _EarningsScreenState extends State<EarningsScreen> {
         title: 'Settlements',
         icon: Icons.account_balance,
         child: settlements.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No settlements yet.', style: TextStyle(color: EzzyColors.grey500)))
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('No settlements yet.', style: TextStyle(color: context.ez.textMuted)))
             : Column(children: [
                 for (final s in settlements)
                   FleetListItem(
                     icon: Icons.account_balance,
                     tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning,
-                    title: '${s.netAmount} QAR',
+                    title: '${amount2(s.netAmount)} QAR',
                     subtitle: '${s.statusDisplay} · ${s.totalDeliveries} deliveries',
                     onTap: () => Navigator.of(context).push(EzzyPageRoute(
                         builder: (_) => SettlementDetailScreen(code: s.code))),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       FleetBadge(s.statusDisplay,
                           tone: s.status == 'paid' ? FleetTone.success : FleetTone.warning),
-                      const Icon(Icons.chevron_right, color: EzzyColors.grey400),
+                      Icon(Icons.chevron_right, color: context.ez.textFaint),
                     ]),
                   ),
               ]),

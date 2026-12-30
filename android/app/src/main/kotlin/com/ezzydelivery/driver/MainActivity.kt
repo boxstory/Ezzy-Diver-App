@@ -9,6 +9,10 @@ import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity() {
+    // Back on the first page. Closing the activity would also stop the on-duty
+    // location service, so the app goes to the background instead, as with Home.
+    override fun popSystemNavigator(): Boolean = moveTaskToBack(true)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Customer names, addresses, phones and delivery codes are on screen, so

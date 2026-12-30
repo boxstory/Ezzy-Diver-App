@@ -537,12 +537,21 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
         ),
       );
 
+  /// The colour of a money card: a light panel, or in dark mode a faint tint that
+  /// keeps the theme's light text readable.
+  Color _tint(Color tone, Color light) =>
+      context.ez.isDark ? Color.alphaBlend(tone.withValues(alpha: 0.12), context.ez.surface) : light;
+
+  Color get _fieldFill => context.ez.isDark ? context.ez.surface : Colors.white;
+
+  Color get _warnText => context.ez.isDark ? Colors.red.shade300 : Colors.red.shade700;
+
   Widget _moneyCard(BuildContext context) => _card(
         context,
-        bg: EzzyColors.warningLight,
+        bg: _tint(EzzyColors.warning, EzzyColors.warningLight),
         border: EzzyColors.warning.withValues(alpha: 0.5),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _sectionTitle(Icons.payments_outlined, 'Payment', color: EzzyColors.navy),
+          _sectionTitle(Icons.payments_outlined, 'Payment', color: context.ez.textStrong),
           Text('Collect ${qar(_collect!.amount)}', style: const TextStyle(fontWeight: FontWeight.bold)),
           if (_collect!.fee != '0.00')
             Text('incl. delivery fee ${qar(_collect!.fee)}',
@@ -552,33 +561,33 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
                 labelText: 'Amount collected (QAR)',
                 filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder()),
+                fillColor: _fieldFill,
+                border: const OutlineInputBorder()),
           ),
           if (_amountIsZero)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('If the customer paid nothing, report a failed delivery.',
-                  style: TextStyle(color: Colors.red.shade700)),
+                  style: TextStyle(color: _warnText)),
             ),
           if (_difference != 0 && !_amountIsZero)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(_differenceText,
-                  style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600)),
+                  style: TextStyle(color: _warnText, fontWeight: FontWeight.w600)),
             ),
           if (_amountPositive) ...[
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _method.isEmpty ? null : _method,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                   labelText: 'Payment method',
                   filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder()),
+                  fillColor: _fieldFill,
+                  border: const OutlineInputBorder()),
               items: [
                 for (final m in _offered([if (widget.again?.paymentMethod case final m?) m]))
                   DropdownMenuItem(value: m, child: Text(kMethodNames[m] ?? m)),
@@ -597,7 +606,7 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('The split must add up to ${qar(_amount.text.trim())}.',
-                      style: TextStyle(color: Colors.red.shade700, fontSize: 12)),
+                      style: TextStyle(color: _warnText, fontSize: 12)),
                 ),
             ],
           ],
@@ -609,11 +618,11 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: _feeUnpaidReason,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                     labelText: 'Why was the fee not collected?',
                     filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder()),
+                    fillColor: _fieldFill,
+                    border: const OutlineInputBorder()),
                 items: const [
                   DropdownMenuItem(value: 'seller_pays', child: Text('Seller pays the fee')),
                   DropdownMenuItem(value: 'customer_refused', child: Text('Customer refused the fee')),
@@ -629,20 +638,20 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
         child: TextField(
           controller: _reference,
           onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
               labelText: 'Payment reference',
               filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder()),
+              fillColor: _fieldFill,
+              border: const OutlineInputBorder()),
         ),
       );
 
   Widget _refundCard(BuildContext context) => _card(
         context,
-        bg: EzzyColors.infoLight,
+        bg: _tint(EzzyColors.info, EzzyColors.infoLight),
         border: EzzyColors.info.withValues(alpha: 0.4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _sectionTitle(Icons.currency_exchange, 'Refund', color: EzzyColors.navy),
+          _sectionTitle(Icons.currency_exchange, 'Refund', color: context.ez.textStrong),
           Text('Refund to customer: ${qar(widget.order.refund!.amount)}',
               style: const TextStyle(fontWeight: FontWeight.bold)),
           _switchRow('Refund handed to customer', _refundPaid,
@@ -652,11 +661,11 @@ class _ProofDialogBodyState extends State<ProofDialogBody> {
               controller: _refund,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                   labelText: 'Refund amount (QAR)',
                   filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder()),
+                  fillColor: _fieldFill,
+                  border: const OutlineInputBorder()),
             ),
         ]),
       );
@@ -862,7 +871,8 @@ class _FailureDialogState extends State<_FailureDialog> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Text('To deliver it on another day, cancel this and use the calendar button. '
                     'Failed sends the parcel back.',
-                    style: TextStyle(color: Colors.red.shade700, fontSize: 12.5)),
+                    style: TextStyle(
+                        color: context.ez.isDark ? Colors.red.shade300 : Colors.red.shade700, fontSize: 12.5)),
               ),
             const SizedBox(height: 12),
             TextField(

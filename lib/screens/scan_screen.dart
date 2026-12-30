@@ -60,8 +60,8 @@ class _ScanScreenState extends State<ScanScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Enter an order code or recipient to look it up.',
-                      style: TextStyle(color: EzzyColors.grey600, fontSize: 13.5)),
+                  Text('Enter an order code or recipient to look it up.',
+                      style: TextStyle(color: context.ez.textMuted, fontSize: 13.5)),
                   const SizedBox(height: 12),
                   Row(children: [
                     Expanded(
@@ -106,11 +106,11 @@ class _ScanScreenState extends State<ScanScreen> {
             if (_query.trim().isEmpty) ...[
               const SectionHeader('Assigned pickups'),
               if (assigned.isEmpty)
-                const FleetCard(
+                FleetCard(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text('No assigned orders right now.',
-                        style: TextStyle(color: EzzyColors.grey500)),
+                        style: TextStyle(color: context.ez.textMuted)),
                   ),
                 )
               else
@@ -237,15 +237,15 @@ class _ScanResultState extends State<ScanResult> {
 class _EmptyResult extends StatelessWidget {
   const _EmptyResult();
   @override
-  Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(children: [
-          Icon(Icons.search_off, color: EzzyColors.grey400),
-          SizedBox(width: 10),
+          Icon(Icons.search_off, color: context.ez.textFaint),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('No matching order in your list.', style: TextStyle(color: EzzyColors.grey600)),
-              Text('It is not in New jobs either.', style: TextStyle(color: EzzyColors.grey500, fontSize: 12.5)),
+              Text('No matching order in your list.', style: TextStyle(color: context.ez.textMuted)),
+              Text('It is not in New jobs either.', style: TextStyle(color: context.ez.textMuted, fontSize: 12.5)),
             ]),
           ),
         ]),
@@ -309,14 +309,14 @@ class _CameraScanPageState extends State<_CameraScanPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.no_photography, size: 48, color: EzzyColors.grey400),
+                    Icon(Icons.no_photography, size: 48, color: context.ez.textFaint),
                     const SizedBox(height: 12),
                     Text(
                         error.errorCode == MobileScannerErrorCode.permissionDenied
                             ? 'Allow the camera for EZZYGO Delivery in your phone settings to scan.'
                             : 'The camera is not available. Type the order number instead.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: EzzyColors.grey600)),
+                        style: TextStyle(color: context.ez.textMuted)),
                     const SizedBox(height: 16),
                     FilledButton(
                       onPressed: () => Navigator.of(context).pop(),
