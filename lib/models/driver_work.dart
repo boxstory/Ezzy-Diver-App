@@ -107,6 +107,9 @@ class CashSummary {
   /// Task id -> cash to hand in for it (card and Fawran parts left out); null when
   /// the server does not send it.
   final Map<int, String>? handin;
+
+  /// Handed in, still to be confirmed by the office; '0.00' when none or not sent.
+  final String submitted;
   const CashSummary({
     this.since,
     this.cash = const CashLine(),
@@ -117,6 +120,7 @@ class CashSummary {
     this.total = '0.00',
     this.notices = const [],
     this.handin,
+    this.submitted = '0.00',
   });
 
   factory CashSummary.fromJson(Map<String, dynamic> j) => CashSummary(
@@ -134,5 +138,6 @@ class CashSummary {
         handin: j['handin'] is Map
             ? {for (final e in (j['handin'] as Map).entries) jint(e.key): jmoney(e.value)}
             : null,
+        submitted: jmoney(j['submitted']),
       );
 }

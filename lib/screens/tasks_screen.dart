@@ -105,7 +105,12 @@ class TasksScreen extends StatelessWidget {
                       : 'No connection. $n change${n == 1 ? '' : 's'} saved, sent when you are back online.',
                   style: const TextStyle(color: EzzyColors.grey900, fontSize: 13)),
             ),
-            TextButton(onPressed: ordersP.fetch, child: const Text('Retry')),
+            TextButton(
+              onPressed: ordersP.fetch,
+              // The bar stays light in dark mode, where the theme's own link colour vanishes.
+              style: TextButton.styleFrom(foregroundColor: EzzyColors.navy),
+              child: const Text('Retry', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
           ]),
         ),
       ),
@@ -208,7 +213,7 @@ class _TaskListState extends State<_TaskList> with AutomaticKeepAliveClientMixin
         () => Padding(
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Text(_filter.isActive ? 'No tasks match this filter.' : widget.empty,
-                  textAlign: TextAlign.center, style: const TextStyle(color: EzzyColors.grey500)),
+                  textAlign: TextAlign.center, style: TextStyle(color: context.ez.textMuted)),
             ),
       () => const _Footer(),
     ];
@@ -239,13 +244,13 @@ class _TaskListState extends State<_TaskList> with AutomaticKeepAliveClientMixin
 class _Footer extends StatelessWidget {
   const _Footer();
   @override
-  Widget build(BuildContext context) => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
         child: Column(children: [
-          EzzyLogo(size: 32),
-          SizedBox(height: 6),
+          const EzzyLogo(size: 32),
+          const SizedBox(height: 6),
           Text('EZZYGO Delivery | WAY WISHES REACH YOU',
-              style: TextStyle(fontSize: 11, color: EzzyColors.grey400)),
+              style: TextStyle(fontSize: 11, color: context.ez.textMuted)),
         ]),
       );
 }

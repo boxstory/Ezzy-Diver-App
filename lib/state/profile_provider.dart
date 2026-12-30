@@ -23,7 +23,12 @@ class ProfileProvider extends ChangeNotifier {
     error = null;
   }
 
-  Future<void> load() async {
+  Future<void>? _loading;
+
+  /// Several pages ask for the profile at start-up; they share one request.
+  Future<void> load() => _loading ??= _load().whenComplete(() => _loading = null);
+
+  Future<void> _load() async {
     isLoading = true;
     error = null;
     notifyListeners();
@@ -37,6 +42,15 @@ class ProfileProvider extends ChangeNotifier {
       isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Going on duty ends "Offline", and going off duty ends "Available". The other
+  /// states (delivering, on break, returning) are the driver's or server's own.
+  Future<void> followDuty(bool onDuty) async {
+    if (profile == null) await load();
+    final now = profile?.availability;
+    if (onDuty && now == 'offline') await setAvailability('available');
+    if (!onDuty && now == 'available') await setAvailability('offline');
   }
 
   Future<void> setAvailability(String availability) async {

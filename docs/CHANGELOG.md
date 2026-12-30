@@ -8,6 +8,20 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
 - ci: GitHub now runs only analyze and the tests; the APK build and download are gone, because the build needs
   `google-services.json`, which is not in git. APKs are built locally. No app change.
 
+## 2026-12-28
+- fix(ui): the Payment and Refund boxes on Confirm delivery can be read in dark mode.
+- fix(duty): Back no longer closes the app and stops location sharing. It goes to Home first, then to the background.
+- fix(tasks): "Retry" on the "No connection" bar can be read in dark mode, and the list tries again every 10 seconds
+  while offline (was 45), and when Tasks is opened.
+- fix(cod): the settle page says "Waiting for the office" with the amount, not "All COD settled", while handed-in cash
+  is unconfirmed. The bar on Home then shows "View" instead of "Submit cash". Needs the backend change below.
+- backend(cod): the cash-limit texts no longer count submitted cash as "in hand", and `/driver/cash` sends `submitted`.
+- fix(profile): going on duty changes "Offline" to "Available", and going off duty changes it back. On break, on
+  delivery and returning are left alone. The office sees the same status.
+- fix(ui): help, scan, profile, settings, vehicles, hub and empty-list texts use the theme's colours in dark mode.
+- fix(home): the greeting shows the driver's name after an offline start and Retry, not the sign-in name.
+- fix(ui): thousands separators on Earnings; Help shows the real app version.
+
 ## 2026-12-27
 - fix(ui): a long note or reference on the settlement page wraps instead of running off the right edge.
 - fix(ui): the text on the transaction and settlement pages, and the help text on the COD tab, can be read in dark mode;

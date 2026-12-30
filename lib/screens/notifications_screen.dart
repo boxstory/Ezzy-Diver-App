@@ -58,7 +58,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               Text(
                 p.unreadCount > 0 ? '${p.unreadCount} unread' : 'All caught up',
                 style: TextStyle(
-                    color: p.unreadCount > 0 ? EzzyColors.danger : EzzyColors.grey600,
+                    color: p.unreadCount > 0 ? EzzyColors.danger : context.ez.textMuted,
                     fontWeight: FontWeight.w700),
               ),
               const Spacer(),

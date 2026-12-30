@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../widgets/motion.dart';
 import '../widgets/skeleton.dart';
@@ -95,7 +96,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Switch(
           value: on,
           onChanged: (v) async {
+            final profile = context.read<ProfileProvider>();
             await duty.setOnDuty(v);
+            if (duty.onDuty == v) unawaited(profile.followDuty(v));
             if (!mounted || !v || duty.onDuty) return;
             final msg = duty.state == LocationState.servicesDisabled
                 ? 'Turn on location (GPS) to go on duty.'
@@ -301,9 +304,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ]),
         ),
         const SizedBox(height: 24),
-        const Center(
+        Center(
           child: Text('EZZYGO Delivery Driver v${AppConfig.version}',
-              style: TextStyle(fontSize: 12, color: EzzyColors.grey400)),
+              style: TextStyle(fontSize: 12, color: context.ez.textMuted)),
         ),
         const SizedBox(height: 24),
       ],
@@ -394,9 +397,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _info(IconData icon, String label, String value, {VoidCallback? onTap}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(children: [
-          Icon(icon, size: 18, color: EzzyColors.grey400),
+          Icon(icon, size: 18, color: context.ez.textFaint),
           const SizedBox(width: 12),
-          Text(label, style: const TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+          Text(label, style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
           const Spacer(),
           GestureDetector(
             onTap: onTap,

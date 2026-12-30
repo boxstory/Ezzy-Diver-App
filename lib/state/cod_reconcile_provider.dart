@@ -160,8 +160,10 @@ class CodReconcileProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final fresh = await _api.getPendingCod();
+      final waiting = fresh.tasks.isEmpty ? await _submittedCash() : '0.00';
       if (id != _loads) return;
       pending = fresh;
+      awaitingOffice = waiting;
       tasks = List.of(fresh.tasks);
       selected.removeWhere((id) => !tasks.any((t) => t.taskId == id));
     } on ApiException catch (e) {
@@ -173,6 +175,18 @@ class CodReconcileProvider extends ChangeNotifier {
         isLoading = false;
         notifyListeners();
       }
+    }
+  }
+
+  /// Cash handed in that the office has not confirmed yet. Read only when no order
+  /// is left to hand in; '0.00' when none, or when the server does not say.
+  String awaitingOffice = '0.00';
+
+  Future<String> _submittedCash() async {
+    try {
+      return (await _api.getCashSummary())?.submitted ?? '0.00';
+    } catch (_) {
+      return '0.00'; // Extra information: never fail the page for it.
     }
   }
 

@@ -87,7 +87,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!mounted) return;
       _orders.fetch().then((_) => _finishPhoto());
       _orders.startAutoRefresh();
-      _duty.restore();
+      _duty.restore().then((_) {
+        if (mounted && _duty.onDuty) context.read<ProfileProvider?>()?.followDuty(true);
+      });
       _push.start(() => _orders.fetch(silent: true), onNewOrder: _announce, onOpened: _showTasks);
       _notifs.load();
     });
@@ -227,40 +229,54 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         const ProfileScreen(),
       ],
     );
-    return Scaffold(
-      body: showGate
-          ? _OffDutyGate(onGoOnDuty: () => setState(() => _index = 4))
-          : showBanner
-              ? Column(children: [
-                  _OffDutyBanner(onGoOnDuty: () => setState(() => _index = 4)),
-                  // The banner took the status-bar inset; stop nested pages re-adding it.
-                  Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: pages)),
-                ])
-              : pages,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) {
-          if (i != _index) Haptics.selection();
-          // Home and COD show money: a delivery just made must not leave them stale.
-          final home = context.read<HomeProvider>();
-          if (i != _index && (i == 0 || i == 3) && home.stats != null && !home.isLoading) home.load();
-          setState(() => _index = i);
-        },
-        destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: assigned > 0,
-              label: Text('$assigned'),
-              child: const Icon(Icons.list_alt_outlined),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_index != 0) {
+          setState(() => _index = 0);
+        } else {
+          // MainActivity sends the app to the background, like the Home key: closing
+          // it would stop location sharing while the switch still says on duty.
+          SystemNavigator.pop();
+        }
+      },
+      child: Scaffold(
+        body: showGate
+            ? _OffDutyGate(onGoOnDuty: () => setState(() => _index = 4))
+            : showBanner
+                ? Column(children: [
+                    _OffDutyBanner(onGoOnDuty: () => setState(() => _index = 4)),
+                    // The banner took the status-bar inset; stop nested pages re-adding it.
+                    Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: pages)),
+                  ])
+                : pages,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (i) {
+            if (i != _index) Haptics.selection();
+            // Home and COD show money: a delivery just made must not leave them stale.
+            final home = context.read<HomeProvider>();
+            if (i != _index && (i == 0 || i == 3) && home.stats != null && !home.isLoading) home.load();
+            if (i != _index && i == 1 && _orders.offline) _orders.fetch(silent: true);
+            setState(() => _index = i);
+          },
+          destinations: [
+            const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: assigned > 0,
+                label: Text('$assigned'),
+                child: const Icon(Icons.list_alt_outlined),
+              ),
+              selectedIcon: const Icon(Icons.list_alt),
+              label: 'Tasks',
             ),
-            selectedIcon: const Icon(Icons.list_alt),
-            label: 'Tasks',
-          ),
-          const NavigationDestination(icon: Icon(Icons.qr_code_scanner_outlined), selectedIcon: Icon(Icons.qr_code_scanner), label: 'Scan'),
-          const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'COD'),
-          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
-        ],
+            const NavigationDestination(icon: Icon(Icons.qr_code_scanner_outlined), selectedIcon: Icon(Icons.qr_code_scanner), label: 'Scan'),
+            const NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'COD'),
+            const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+          ],
+        ),
       ),
     );
   }

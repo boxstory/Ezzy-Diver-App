@@ -129,20 +129,20 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (b.pickupLocationTitle != null) ...[
-                      const Text('Collect from', style: TextStyle(color: EzzyColors.grey500, fontSize: 12)),
+                      Text('Collect from', style: TextStyle(color: context.ez.textMuted, fontSize: 12)),
                       Text(b.pickupLocationTitle!,
                           style: TextStyle(fontWeight: FontWeight.w600, color: context.ez.textStrong)),
                       const SizedBox(height: 10),
                     ],
                     if (b.hubWarehouseName != null) ...[
-                      const Text('Bring to', style: TextStyle(color: EzzyColors.grey500, fontSize: 12)),
+                      Text('Bring to', style: TextStyle(color: context.ez.textMuted, fontSize: 12)),
                       Text(b.hubWarehouseName!,
                           style: TextStyle(fontWeight: FontWeight.w600, color: context.ez.textStrong)),
                     ],
                     if (b.hubWarehouseAddress != null) ...[
                       const SizedBox(height: 4),
                       Text(b.hubWarehouseAddress!,
-                          style: const TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+                          style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
                     ],
                     const SizedBox(height: 8),
                     Row(children: [
@@ -177,9 +177,9 @@ class _HubBatchDetailScreenState extends State<HubBatchDetailScreen> {
                 title: 'Orders',
                 icon: Icons.list_alt,
                 child: b.orders.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text('No orders listed.', style: TextStyle(color: EzzyColors.grey500)))
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text('No orders listed.', style: TextStyle(color: context.ez.textMuted)))
                     : Column(children: [
                         for (final o in b.orders)
                           FleetListItem(

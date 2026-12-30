@@ -107,13 +107,13 @@ class _BatchCard extends StatelessWidget {
               Text('From ${b.pickupLocationTitle}',
                   style: TextStyle(fontWeight: FontWeight.w600, color: context.ez.textStrong, fontSize: 13)),
             if (b.hubWarehouseName != null)
-              Text('To ${b.hubWarehouseName}', style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
+              Text('To ${b.hubWarehouseName}', style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
             const SizedBox(height: 10),
             Row(
               children: [
-                const Icon(Icons.inventory_2, size: 16, color: EzzyColors.grey500),
+                Icon(Icons.inventory_2, size: 16, color: context.ez.textFaint),
                 const SizedBox(width: 6),
-                Text('${b.orderCount} orders', style: const TextStyle(color: EzzyColors.grey600, fontSize: 13)),
+                Text('${b.orderCount} orders', style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
                 const Spacer(),
                 Text('${amount2(b.driverEarnings)} QAR',
                     style: const TextStyle(fontWeight: FontWeight.w700, color: EzzyColors.success)),

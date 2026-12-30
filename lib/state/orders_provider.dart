@@ -75,6 +75,9 @@ class OrdersProvider extends ChangeNotifier {
   Stream<String> get messages => _messages.stream;
 
   Timer? _timer;
+
+  /// Looks again sooner than the usual refresh while there is no connection.
+  Timer? _retry;
   bool _syncing = false;
 
   List<Order> get assigned => orders.where((o) => o.status.isActive).toList();
@@ -92,6 +95,7 @@ class OrdersProvider extends ChangeNotifier {
   void stopAutoRefresh() {
     _timer?.cancel();
     _timer = null;
+    _retry?.cancel();
   }
 
   /// Sends queued changes, then loads every page of today's orders (gap 9, 11).
@@ -140,6 +144,10 @@ class OrdersProvider extends ChangeNotifier {
     } finally {
       isLoading = false;
       _syncing = false;
+      _retry?.cancel();
+      if (offline && _timer != null) {
+        _retry = Timer(AppConfig.offlineRetryInterval, () => fetch(silent: true));
+      }
       notifyListeners();
     }
   }

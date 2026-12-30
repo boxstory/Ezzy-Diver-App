@@ -208,11 +208,19 @@ class _CodReconcileViewState extends State<_CodReconcileView> {
                           text: _openCash(p, 'Not settled yet'),
                           action: FilledButton(onPressed: p.load, child: const Text('Refresh')),
                         )
-                      : const FleetEmpty(
-                          icon: Icons.verified,
-                          title: 'All COD settled',
-                          text: 'You have no collected cash pending settlement.',
-                        )
+                      : aboveZero(p.awaitingOffice)
+                          ? FleetEmpty(
+                              icon: Icons.hourglass_top,
+                              title: 'Waiting for the office',
+                              text: 'You have nothing left to hand in. The office still has to confirm '
+                                  '${qar(p.awaitingOffice)} you submitted.',
+                              action: FilledButton(onPressed: p.load, child: const Text('Refresh')),
+                            )
+                          : const FleetEmpty(
+                              icon: Icons.verified,
+                              title: 'All COD settled',
+                              text: 'You have no collected cash pending settlement.',
+                            )
                   : RefreshIndicator(
                       onRefresh: () async {
                         if (!p.isBusy && await _mayDropSplit()) await p.load();

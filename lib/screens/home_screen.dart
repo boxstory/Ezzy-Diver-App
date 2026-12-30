@@ -34,12 +34,21 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final p = context.read<HomeProvider>();
-      if (p.stats == null) p.load();
-      // For the greeting; without it the driver sees his sign-in name.
-      final profile = context.read<ProfileProvider?>();
-      if (profile != null && profile.profile == null) profile.load();
+      if (context.read<HomeProvider>().stats == null) _reload();
+      _loadProfile();
     });
+  }
+
+  /// For the greeting; without it the driver sees his sign-in name.
+  void _loadProfile() {
+    final profile = context.read<ProfileProvider?>();
+    if (profile != null && profile.profile == null) profile.load();
+  }
+
+  /// After a start without a connection the profile is still missing too.
+  Future<void> _reload() {
+    _loadProfile();
+    return context.read<HomeProvider>().load();
   }
 
   @override
@@ -59,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: RefreshIndicator(
         onRefresh: () {
           Haptics.light();
-          return p.load();
+          return _reload();
         },
         child: _body(p),
       ),
@@ -83,7 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: Icons.cloud_off,
           title: 'Could not load',
           text: p.error,
-          action: FilledButton(onPressed: p.load, child: const Text('Retry')),
+          action: FilledButton(onPressed: _reload, child: const Text('Retry')),
         ),
       ]);
     }
@@ -99,7 +108,9 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
         for (final n in p.cash?.notices ?? const <DriverNotice>[])
-          NoticeBar(n, onAction: n.isParcels ? () => widget.onSeeParcels?.call() : _submitCash),
+          NoticeBar(n,
+              nothingToSubmit: p.cash?.handin?.isEmpty ?? false,
+              onAction: n.isParcels ? () => widget.onSeeParcels?.call() : _submitCash),
         for (final d in context.watch<ProfileProvider?>()?.profile?.documents ?? const <DriverDocument>[])
           if (documentExpiryBadge(d.expiryDate) != null) _documentBar(d),
         Text('Hello${name.isNotEmpty ? ', $name' : ''}',

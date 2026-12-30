@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../widgets/motion.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../config.dart';
 import '../theme.dart';
 import '../widgets/fleet/fleet_widgets.dart';
 import 'earnings_screen.dart';
@@ -48,8 +49,8 @@ class HelpScreen extends StatelessWidget {
             title: 'Contact Support',
             icon: Icons.headset_mic,
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('We are here 7 days a week, 8 AM–10 PM Qatar time.',
-                  style: TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+              Text('We are here 7 days a week, 8 AM–10 PM Qatar time.',
+                  style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
               const SizedBox(height: 14),
               FilledButton.icon(
                 style: FilledButton.styleFrom(backgroundColor: EzzyColors.success),
@@ -86,7 +87,7 @@ class HelpScreen extends StatelessWidget {
                           children: [
                             Align(
                               alignment: Alignment.centerLeft,
-                              child: Text(f.$2, style: const TextStyle(color: EzzyColors.grey600, fontSize: 13.5)),
+                              child: Text(f.$2, style: TextStyle(color: context.ez.textMuted, fontSize: 13.5)),
                             ),
                           ],
                         ),
@@ -107,9 +108,9 @@ class HelpScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
-          const Center(
-            child: Text('EZZYGO Delivery Driver App v1.0.0',
-                style: TextStyle(fontSize: 12, color: EzzyColors.grey400)),
+          Center(
+            child: Text('EZZYGO Delivery Driver App v${AppConfig.version}',
+                style: TextStyle(fontSize: 12, color: context.ez.textMuted)),
           ),
           const SizedBox(height: 24),
         ],

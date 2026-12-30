@@ -193,9 +193,9 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (d.vehicles.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No vehicles on file.', style: TextStyle(color: EzzyColors.grey500)))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('No vehicles on file.', style: TextStyle(color: context.ez.textMuted)))
             else
               for (final v in d.vehicles)
                 FleetListItem(
@@ -222,8 +222,8 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
                 ),
               )
             else
-              const Text('Contact the office to change this.',
-                  style: TextStyle(color: EzzyColors.grey500, fontSize: 13)),
+              Text('Contact the office to change this.',
+                  style: TextStyle(color: context.ez.textMuted, fontSize: 13)),
           ],
         ),
       );
@@ -278,9 +278,9 @@ class _VehiclesDocumentsScreenState extends State<VehiclesDocumentsScreen> {
         title: 'Documents',
         icon: Icons.description,
         child: d.documents.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('No documents on file.', style: TextStyle(color: EzzyColors.grey500)))
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('No documents on file.', style: TextStyle(color: context.ez.textMuted)))
             : Column(children: [
                 for (final doc in d.documents)
                   FleetListItem(
