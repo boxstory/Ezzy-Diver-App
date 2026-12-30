@@ -5,6 +5,7 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-30
+- fix(brand): the Android app icon shows the whole bag; round icons cut off its bottom edge, and a faint ring is gone.
 - backend(contact): the server now has `POST /orders/{id}/contact`, so call attempts are kept as evidence and come back
   on the order. Before, they were lost. No app change; needs the server update and its migration.
 - fix(delivery): when the customer paid two ways, Confirm delivery no longer asks for a payment method too; the largest
