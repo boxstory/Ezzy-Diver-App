@@ -5,6 +5,7 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2026-12-30
+- release: app version is now 1.3.0 (build 4), so the in-app updater can offer it over 1.2.0.
 - ci: GitHub now runs only analyze and the tests; the APK build and download are gone, because the build needs
   `google-services.json`, which is not in git. APKs are built locally. No app change.
 
