@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/update_service.dart';
 import '../state/auth_provider.dart';
 import '../theme.dart';
+import '../widgets/brand_footer.dart';
 import '../widgets/ezzy_logo.dart';
 import '../widgets/motion.dart';
 import '../widgets/update_dialog.dart';
@@ -182,6 +183,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 16),
+                const BrandFooter(),
               ]),
             ),
           ),

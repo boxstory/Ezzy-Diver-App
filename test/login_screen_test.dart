@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:url_launcher_platform_interface/link.dart';
+import 'package:ezzy_delivery/config.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/session_store.dart';
 import 'package:ezzy_delivery/services/update_service.dart';
@@ -125,6 +126,32 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Update'), findsNothing);
       expect(find.widgetWithText(FilledButton, 'Sign In'), findsOneWidget);
     }
+  });
+
+  testWidgets('the footer shows the version under the copyright and opens the social links',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final launcher = _FakeLauncher();
+    UrlLauncherPlatform.instance = launcher;
+    await tester.pumpWidget(wrap(_SpyAuth()));
+
+    final copyright = find.textContaining('EZZY GO DELIVERY W.L.L');
+    final version = find.text('Version ${AppConfig.version}');
+    expect(tester.getTopLeft(version).dy, greaterThan(tester.getTopLeft(copyright).dy));
+
+    for (final name in ['Facebook', 'Instagram', 'LinkedIn', 'Google']) {
+      await tester.ensureVisible(find.byTooltip(name));
+      await tester.tap(find.byTooltip(name));
+      await tester.pump();
+    }
+    expect(launcher.launched, [
+      contains('facebook.com/ezzydelivery.qa'),
+      contains('instagram.com/ezzydelivery.qa'),
+      contains('linkedin.com/company/ezzydelivery.qa'),
+      contains('google.com/maps'),
+    ]);
   });
 
   testWidgets('Forgot password launches the reset URL', (tester) async {
