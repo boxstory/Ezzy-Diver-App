@@ -29,6 +29,9 @@ abstract class ApiService {
 
   Future<AuthSession> login(String email, String password);
 
+  /// Signs in a driver whose account is linked to the Google account in [idToken].
+  Future<AuthSession> loginWithGoogle(String idToken);
+
   /// Revokes the session on the server (gap 4). Must not throw when offline.
   Future<void> logout();
 

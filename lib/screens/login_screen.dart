@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../config.dart';
+import '../services/google_auth.dart';
 import '../services/update_service.dart';
 import '../state/auth_provider.dart';
 import '../theme.dart';
@@ -12,10 +15,14 @@ import '../widgets/motion.dart';
 import '../widgets/update_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.updates});
+  const LoginScreen({super.key, this.updates, this.google, this.showGoogle = AppConfig.googleLogin});
 
   /// Where newer versions are looked up; tests pass a fake.
   final UpdateService? updates;
+
+  /// Google's account picker; tests pass a fake.
+  final GoogleAuth? google;
+  final bool showGoogle;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -65,6 +72,11 @@ class _LoginScreenState extends State<LoginScreen> {
       Haptics.selection();
       context.read<AuthProvider>().login(_email.text, _password.text);
     }
+  }
+
+  void _googleSignIn() {
+    Haptics.selection();
+    context.read<AuthProvider>().loginWithGoogle((widget.google ?? GoogleAuth()).idToken);
   }
 
   void _forgotPassword() {
@@ -169,6 +181,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : const Text('Sign In'),
                         ),
+                        if (widget.showGoogle) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: auth.isLoading ? null : _googleSignIn,
+                            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                            icon: const FaIcon(FontAwesomeIcons.google, size: 18),
+                            label: const Text('Continue with Google'),
+                          ),
+                        ],
                         TextButton(
                           onPressed: _forgotPassword,
                           child: const Text('Forgot password?'),

@@ -87,6 +87,9 @@ class MockApiService implements ApiService {
   }
 
   @override
+  Future<AuthSession> loginWithGoogle(String idToken) => login('driver@3pl.com', 'password123');
+
+  @override
   Future<void> logout() async {}
 
   @override

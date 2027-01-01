@@ -32,12 +32,22 @@ String resolveBaseUrl(String env, String override) {
 
 class AppConfig {
   /// Shown to the driver; keep the same as `version` in pubspec.yaml.
-  static const version = '1.3.3';
+  static const version = '1.3.4';
 
   /// Public GitHub repo that hosts release APKs, used by the in-app updater.
   /// Each release tag (e.g. `v1.3.0`) must attach the built `app-release.apk`.
   static const githubOwner = 'boxstory';
   static const githubRepo = 'Ezzy-Diver-App';
+
+  /// The website's Google client ID (public: it is in the site's pages). The
+  /// server accepts only Google tokens made for it.
+  static const googleClientId =
+      '711152324301-hqphv0k2okg0kpilhckllpc21952hbct.apps.googleusercontent.com';
+
+  /// Shows "Continue with Google" on the sign-in screen. Off until the server
+  /// has the Google endpoints and Google Cloud knows this app's signing key:
+  /// `flutter build apk --release --dart-define=GOOGLE_LOGIN=true`.
+  static const googleLogin = bool.fromEnvironment('GOOGLE_LOGIN');
 
   static String get apiBaseUrl => resolveBaseUrl(
         // A release build is for drivers: never leave it pointing at a laptop.

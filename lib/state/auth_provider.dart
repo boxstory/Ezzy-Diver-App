@@ -33,17 +33,29 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> login(String email, String password) async {
+  Future<void> login(String email, String password) => _signIn(() async {
+        final s = await _api.login(email, password);
+        await _session.saveLastEmail(email.trim());
+        return s;
+      }, unauthorized: 'Invalid email or password');
+
+  /// [getIdToken] shows Google's account picker; null means the driver closed it.
+  Future<void> loginWithGoogle(Future<String?> Function() getIdToken) => _signIn(() async {
+        final token = await getIdToken();
+        return token == null ? null : _api.loginWithGoogle(token);
+      }, unauthorized: 'Google sign-in failed. Please try again.');
+
+  Future<void> _signIn(Future<AuthSession?> Function() open, {required String unauthorized}) async {
     isLoading = true;
     error = null;
     notifyListeners();
     try {
-      final s = await _api.login(email, password);
+      final s = await open();
+      if (s == null) return;
       await _session.save(s);
-      await _session.saveLastEmail(email.trim());
       user = s.user;
     } on ApiException catch (e) {
-      error = e.kind == ApiErrorKind.unauthorized ? 'Invalid email or password' : e.userMessage;
+      error = e.kind == ApiErrorKind.unauthorized ? unauthorized : e.userMessage;
     } catch (_) {
       error = 'Something went wrong. Please try again.';
     } finally {

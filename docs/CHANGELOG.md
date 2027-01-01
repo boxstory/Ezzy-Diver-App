@@ -5,6 +5,10 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2027-01-01
+- feat(login): "Continue with Google" for drivers whose account is linked to Google. Built but switched off: it needs the
+  server update, this app's key in Google Cloud, and a build with `--dart-define=GOOGLE_LOGIN=true`.
+- fix(login): the LinkedIn link opens the right page, and the Google link shows a map pin.
+- release: app version is now 1.3.4 (build 8).
 - feat(login): the sign-in screen ends with Facebook, Instagram, LinkedIn and Google links, the copyright and the app
   version. Not in the 1.3.2 APK built earlier that day.
 - release: app version is now 1.3.3 (build 7).

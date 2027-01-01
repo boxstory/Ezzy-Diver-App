@@ -58,6 +58,14 @@ class RestApiService implements ApiService {
   Future<AuthSession> login(String email, String password) async {
     final j = await _send('POST', 'auth/login',
         body: {'email': email.trim(), 'password': password}, auth: false);
+    return _saveSession(j);
+  }
+
+  @override
+  Future<AuthSession> loginWithGoogle(String idToken) async =>
+      _saveSession(await _send('POST', 'auth/google', body: {'idToken': idToken}, auth: false));
+
+  Future<AuthSession> _saveSession(Object? j) async {
     final s = AuthSession.fromJson(j as Map<String, dynamic>);
     await _session.save(s);
     return s;

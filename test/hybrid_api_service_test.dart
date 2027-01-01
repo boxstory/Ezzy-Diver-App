@@ -106,6 +106,26 @@ void main() {
     expect(mem.keys, containsAll(['ezzy_orders_session', 'ezzy_session']));
   });
 
+  test('Google sign-in opens both sessions, and a refused second one leaves none', () async {
+    var walletOk = true;
+    final api = make((r) {
+      if (r.url.path.endsWith('auth/google')) return _json(_session());
+      return walletOk
+          ? _json({'token': 'tok1', 'driver': {'driver_id': 3, 'profile': {}}})
+          : _json({'error': 'Driver account not approved'}, 403);
+    });
+    await api.loginWithGoogle('gtok');
+    expect(jsonDecode(to('auth/google').body), {'idToken': 'gtok'});
+    expect(jsonDecode(to('driver/google-login/').body), {'idToken': 'gtok'});
+    expect((await orders.load())!.accessToken, 'acc1');
+    expect((await wallet.load())!.accessToken, 'tok1');
+
+    walletOk = false;
+    await expectLater(api.loginWithGoogle('gtok'), throwsA(isA<ApiException>()));
+    expect(await orders.load(), isNull);
+    expect(await wallet.load(), isNull);
+  });
+
   test('a failed second sign-in leaves no session behind', () async {
     final api = HybridApiService(
       baseUrl: base,

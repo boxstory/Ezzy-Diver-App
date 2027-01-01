@@ -7,13 +7,13 @@ import '../config.dart';
 class BrandFooter extends StatelessWidget {
   const BrandFooter({super.key});
 
-  // Same pages as the website footer. Google opens a Maps search for the
-  // business, as there is no direct listing link yet.
+  // The pin opens a Maps search for the business, as there is no direct
+  // listing link yet.
   static const _links = [
     ('Facebook', FontAwesomeIcons.facebookF, 'https://www.facebook.com/ezzydelivery.qa/'),
     ('Instagram', FontAwesomeIcons.instagram, 'https://www.instagram.com/ezzydelivery.qa/'),
-    ('LinkedIn', FontAwesomeIcons.linkedinIn, 'https://www.linkedin.com/company/ezzydelivery.qa/'),
-    ('Google', FontAwesomeIcons.google, 'https://www.google.com/maps/search/?api=1&query=Ezzy%20Delivery%20Qatar'),
+    ('LinkedIn', FontAwesomeIcons.linkedinIn, 'https://www.linkedin.com/company/ezzydelivery'),
+    ('Google Maps', FontAwesomeIcons.locationDot, 'https://www.google.com/maps/search/?api=1&query=Ezzy%20Delivery%20Qatar'),
   ];
 
   @override

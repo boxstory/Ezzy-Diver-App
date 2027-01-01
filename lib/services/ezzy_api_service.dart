@@ -56,9 +56,16 @@ class EzzyApiService implements ApiService {
   // ---------- auth ----------
 
   @override
-  Future<AuthSession> login(String email, String password) async {
-    final j = await _send('POST', 'driver/login/',
-        body: {'username': email.trim(), 'password': password}, auth: false) as Map<String, dynamic>;
+  Future<AuthSession> login(String email, String password) async => _saveSession(await _send(
+      'POST', 'driver/login/',
+      body: {'username': email.trim(), 'password': password}, auth: false));
+
+  @override
+  Future<AuthSession> loginWithGoogle(String idToken) async => _saveSession(
+      await _send('POST', 'driver/google-login/', body: {'idToken': idToken}, auth: false));
+
+  Future<AuthSession> _saveSession(Object? json) async {
+    final j = json as Map<String, dynamic>;
     final driver = (j['driver'] as Map?)?.cast<String, dynamic>() ?? const {};
     final profile = (driver['profile'] as Map?)?.cast<String, dynamic>() ?? const {};
     final name = [profile['first_name'], profile['last_name']]

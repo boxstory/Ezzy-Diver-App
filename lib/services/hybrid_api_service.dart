@@ -68,13 +68,20 @@ class HybridApiService implements ApiService {
   Future<void> _clearSessions() => Future.wait([_ordersSession.clear(), _walletSession.clear()]);
 
   @override
-  Future<AuthSession> login(String email, String password) async {
-    final session = await _orders.login(email, password);
+  Future<AuthSession> login(String email, String password) =>
+      _openBoth((api) => api.login(email, password));
+
+  @override
+  Future<AuthSession> loginWithGoogle(String idToken) =>
+      _openBoth((api) => api.loginWithGoogle(idToken));
+
+  Future<AuthSession> _openBoth(Future<AuthSession> Function(ApiService api) signIn) async {
+    final session = await signIn(_orders);
     try {
       if (session.user.role != 'driver') {
         throw const ApiException(ApiErrorKind.forbidden, 'This account is not a driver account.');
       }
-      await _wallet.login(email, password);
+      await signIn(_wallet);
     } catch (_) {
       // Half a sign-in would leave part of the app broken: undo the first one.
       await _orders.logout();
