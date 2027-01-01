@@ -5,6 +5,9 @@ Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2027-01-01
+- feat(login): an eye icon in the password box shows or hides the password.
+- feat(login): when a newer version is published, the sign-in screen says so and has an Update button.
+- release: app version is now 1.3.2 (build 6).
 - feat(ui): the app stays upright (portrait) when the phone is turned sideways.
 - chore(deps): screens use the new `material_ui` package instead of the deprecated `flutter/material.dart`; `intl` is now
   0.20. Not in the 1.3.1 APK built earlier that day.

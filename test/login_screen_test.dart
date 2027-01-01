@@ -6,6 +6,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/session_store.dart';
+import 'package:ezzy_delivery/services/update_service.dart';
 import 'package:ezzy_delivery/state/auth_provider.dart';
 import 'package:ezzy_delivery/screens/login_screen.dart';
 import 'package:ezzy_delivery/theme.dart';
@@ -38,9 +39,16 @@ class _FakeLauncher extends UrlLauncherPlatform with MockPlatformInterfaceMixin 
   }
 }
 
-Widget wrap(AuthProvider auth) => ChangeNotifierProvider<AuthProvider>.value(
+class _FakeUpdates extends UpdateService {
+  _FakeUpdates(this.result);
+  final Future<UpdateInfo?> Function() result;
+  @override
+  Future<UpdateInfo?> checkForUpdate({String currentVersion = ''}) => result();
+}
+
+Widget wrap(AuthProvider auth, {UpdateService? updates}) => ChangeNotifierProvider<AuthProvider>.value(
       value: auth,
-      child: const MaterialApp(home: LoginScreen()),
+      child: MaterialApp(home: LoginScreen(updates: updates)),
     );
 
 void main() {
@@ -68,6 +76,55 @@ void main() {
     ));
     final err = tester.widget<Text>(find.text('Invalid email or password'));
     expect(err.style!.color, EzzyColors.danger);
+  });
+
+  testWidgets('the eye icon shows and hides the password, keeping the text', (tester) async {
+    await tester.pumpWidget(wrap(_SpyAuth()));
+    final field = find.widgetWithText(TextFormField, 'Password');
+    EditableText editable() => tester.widget<EditableText>(
+        find.descendant(of: field, matching: find.byType(EditableText)));
+
+    await tester.enterText(field, 'secret');
+    expect(editable().obscureText, isTrue);
+
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(editable().obscureText, isFalse);
+    expect(editable().controller.text, 'secret');
+
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(editable().obscureText, isTrue);
+  });
+
+  testWidgets('a newer version shows an Update button that opens the update dialog',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(wrap(_SpyAuth(),
+        updates: _FakeUpdates(() async =>
+            const UpdateInfo(version: '9.0.0', apkUrl: 'https://example.com/a.apk', notes: ''))));
+    await tester.pump();
+    expect(find.text('New version 9.0.0 is available'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Update'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update available'), findsOneWidget);
+    expect(find.text('Download & install'), findsOneWidget);
+  });
+
+  testWidgets('no update notice when up to date or when the check fails', (tester) async {
+    for (final result in <Future<UpdateInfo?> Function()>[
+      () async => null,
+      () async => throw Exception('offline'),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(wrap(_SpyAuth(), updates: _FakeUpdates(result)));
+      await tester.pump();
+      expect(find.widgetWithText(FilledButton, 'Update'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Sign In'), findsOneWidget);
+    }
   });
 
   testWidgets('Forgot password launches the reset URL', (tester) async {

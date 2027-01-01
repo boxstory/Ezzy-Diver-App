@@ -33,13 +33,15 @@ Future<void> checkForUpdatesAndPrompt(BuildContext context) async {
     return;
   }
 
-  final update = info;
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => _UpdateDialog(info: update),
-  );
+  await showUpdateDialog(context, info);
 }
+
+/// Offers to download and install [info], a release already found.
+Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) => showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _UpdateDialog(info: info),
+    );
 
 class _UpdateDialog extends StatefulWidget {
   const _UpdateDialog({required this.info});

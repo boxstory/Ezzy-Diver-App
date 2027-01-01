@@ -32,7 +32,7 @@ String resolveBaseUrl(String env, String override) {
 
 class AppConfig {
   /// Shown to the driver; keep the same as `version` in pubspec.yaml.
-  static const version = '1.3.1';
+  static const version = '1.3.2';
 
   /// Public GitHub repo that hosts release APKs, used by the in-app updater.
   /// Each release tag (e.g. `v1.3.0`) must attach the built `app-release.apk`.

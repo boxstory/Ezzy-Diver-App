@@ -3,13 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/update_service.dart';
 import '../state/auth_provider.dart';
 import '../theme.dart';
 import '../widgets/ezzy_logo.dart';
 import '../widgets/motion.dart';
+import '../widgets/update_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.updates});
+
+  /// Where newer versions are looked up; tests pass a fake.
+  final UpdateService? updates;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -20,6 +26,8 @@ class _LoginScreenState extends State<LoginScreen> {
   // never kept in the code. Release builds (kDebugMode == false) start blank.
   final _email = TextEditingController(text: kDebugMode ? 'testdriver' : '');
   final _password = TextEditingController();
+  bool _showPassword = false;
+  UpdateInfo? _update;
 
   @override
   void initState() {
@@ -30,6 +38,18 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted || email == null || email.isEmpty) return;
       _email.text = email;
     });
+    _checkForUpdate();
+  }
+
+  /// Looks for a newer version without bothering the driver: when the check
+  /// fails, signing in matters more, so nothing is shown.
+  Future<void> _checkForUpdate() async {
+    // Updates are APK files, so only Android can install them.
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final info = await (widget.updates ?? UpdateService.instance).checkForUpdate();
+      if (mounted && info != null) setState(() => _update = info);
+    } catch (_) {}
   }
 
   @override
@@ -82,6 +102,28 @@ class _LoginScreenState extends State<LoginScreen> {
                 const Text('WAY WISHES REACH YOU',
                     style: TextStyle(color: Colors.white70, letterSpacing: 1.5, fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 32),
+                if (_update case final update?) ...[
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(children: [
+                        const Icon(Icons.system_update, color: EzzyColors.warning),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text('New version ${update.version} is available',
+                              style: TextStyle(fontWeight: FontWeight.w700, color: context.ez.textStrong)),
+                        ),
+                        const SizedBox(width: 12),
+                        FilledButton(
+                          style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                          onPressed: () => showUpdateDialog(context, update),
+                          child: const Text('Update'),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -98,8 +140,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 16),
                         TextFormField(
                           controller: _password,
-                          obscureText: true,
-                          decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+                          obscureText: !_showPassword,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            border: const OutlineInputBorder(),
+                            suffixIcon: IconButton(
+                              tooltip: _showPassword ? 'Hide password' : 'Show password',
+                              icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+                              onPressed: () => setState(() => _showPassword = !_showPassword),
+                            ),
+                          ),
                           validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
                           onFieldSubmitted: (_) => _submit(),
                         ),
