@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../theme.dart';
 
 /// A single shimmering placeholder block. Compose several to sketch the shape

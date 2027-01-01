@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme.dart';
 
 /// Semantic tone → (foreground, light background) from the PWA palette.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../widgets/skeleton.dart';
 import 'package:provider/provider.dart';
 import '../config/settle_methods.dart';

@@ -6,6 +6,8 @@ Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
 ## 2027-01-01
 - feat(ui): the app stays upright (portrait) when the phone is turned sideways.
+- chore(deps): screens use the new `material_ui` package instead of the deprecated `flutter/material.dart`; `intl` is now
+  0.20. Not in the 1.3.1 APK built earlier that day.
 - release: app version is now 1.3.1 (build 5), so the in-app updater can offer it over 1.3.0.
 
 ## 2026-12-31

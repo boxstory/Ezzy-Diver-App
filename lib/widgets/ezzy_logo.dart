@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// EZZYGO Delivery brand logo (yellow circle + shopping bag wordmark).
 /// Source art: assets/images/ezzygo_logo.png.

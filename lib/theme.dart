@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// EZZY driver palette, ported from the PWA (`fleet-pwa-modern.css`).
 /// The brand is navy (#001f3f) with a sparing gold accent; the rest are the
