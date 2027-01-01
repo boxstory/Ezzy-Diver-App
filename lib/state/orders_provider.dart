@@ -100,7 +100,7 @@ class OrdersProvider extends ChangeNotifier {
 
   /// Sends queued changes, then loads every page of today's orders (gap 9, 11).
   Future<void> fetch({bool silent = false}) async {
-    if (_syncing) return;
+    if (_syncing || _claiming) return;
     _syncing = true;
     if (!silent) {
       isLoading = true;
@@ -463,16 +463,44 @@ class OrdersProvider extends ChangeNotifier {
 
   static const _ownerKey = 'ezzy_orders_owner';
 
+  /// Nothing is sent while it is being settled whose work is on this phone.
+  bool _claiming = false;
+
   /// Called on sign-in: what another driver left on this phone is not this one's.
+  /// Their orders go; their unsent changes stay stored until they sign in again.
   Future<void> claim(String driverId) async {
-    final prefs = await SharedPreferences.getInstance();
-    final owner = prefs.getString(_ownerKey);
-    if (owner != null && owner != driverId) await reset();
-    await prefs.setString(_ownerKey, driverId);
+    _claiming = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final owner = prefs.getString(_ownerKey);
+      final stored = await _queue.signIn(driverId, previous: owner);
+      if (owner != null && owner != driverId) await _forgetOrders();
+      // Kept as it was when the phone's store is locked, so old work is not
+      // taken for this driver's next time.
+      if (stored) await prefs.setString(_ownerKey, driverId);
+      // The saved orders may have been shown before it was known whose work waits.
+      final unsent = {for (final a in await _queue.items()) a.orderId};
+      orders = [for (final o in orders) o.copyWith(pendingSync: unsent.contains(o.id))];
+      pendingCount = (await _queue.items()).length;
+      final others = await _queue.othersWaiting();
+      if (others > 0) {
+        _messages.add('$others unsent change(s) of another driver are kept on this phone. '
+            'They are sent when that driver signs in here again.');
+      }
+      notifyListeners();
+    } finally {
+      _claiming = false;
+    }
   }
 
-  /// Clears everything on logout so the next driver sees nothing of this one.
+  /// Clears everything of this driver on logout, unsent changes too.
   Future<void> reset() async {
+    await _queue.clear();
+    await _forgetOrders();
+  }
+
+  /// The next driver sees nothing of the last one.
+  Future<void> _forgetOrders() async {
     stopAutoRefresh();
     orders = [];
     openJobs = const [];
@@ -480,7 +508,6 @@ class OrdersProvider extends ChangeNotifier {
     pendingCount = 0;
     offline = false;
     _refused.clear();
-    await _queue.clear();
     await _cache.remove(_cacheKey);
     notifyListeners();
   }

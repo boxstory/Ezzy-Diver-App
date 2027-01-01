@@ -22,6 +22,7 @@ import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
+import 'upload_file.dart';
 
 /// Talks to the Django ezzydelivery backend's `/api/v1/driver/...` API, which
 /// uses DRF TokenAuthentication and a `DeliveryTask` domain. This adapter maps
@@ -554,7 +555,7 @@ class EzzyApiService implements ApiService {
     req.headers.addAll(await _authHeaders(true));
     req.fields.addAll(fields);
     for (final e in files.entries) {
-      req.files.add(await http.MultipartFile.fromPath(e.key, e.value));
+      req.files.add(await uploadFile(e.key, e.value));
     }
     http.Response res;
     try {

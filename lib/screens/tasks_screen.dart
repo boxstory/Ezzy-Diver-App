@@ -7,6 +7,7 @@ import '../models/task_filter.dart';
 import '../state/orders_provider.dart';
 import '../widgets/open_job_card.dart';
 import '../widgets/parcel_return_card.dart';
+import '../widgets/returns_bubble.dart';
 import '../widgets/task_card.dart';
 import '../widgets/task_filter_bar.dart';
 import '../widgets/ezzy_logo.dart';
@@ -165,8 +166,8 @@ class _TaskList extends StatefulWidget {
   final List<Order> orders;
   final String empty;
 
-  /// Parcels to bring back, listed first and never filtered: the driver must
-  /// not lose sight of them.
+  /// Parcels to bring back, in one bubble above the tasks. Only the search text
+  /// filters them: the driver must not lose sight of them.
   final List<ParcelReturn> returns;
   final Map<String, String> statuses;
   final Future<void> Function() onRefresh;
@@ -181,6 +182,7 @@ class _TaskList extends StatefulWidget {
 
 class _TaskListState extends State<_TaskList> with AutomaticKeepAliveClientMixin {
   TaskFilter _filter = const TaskFilter();
+  bool _returnsOpen = false;
 
   @override
   bool get wantKeepAlive => true;
@@ -188,8 +190,11 @@ class _TaskListState extends State<_TaskList> with AutomaticKeepAliveClientMixin
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final ez = context.ez;
     final shown = _filter.apply(widget.orders);
+    final returns = _filter.applyToReturns(widget.returns);
+    // A search shows the parcels it finds without another tap.
+    final searching = _filter.query.trim().isNotEmpty;
+    final returnsOpen = searching || _returnsOpen;
     final rows = <Widget Function()>[
       if (widget.scanLabel != null)
         () => OutlinedButton.icon(
@@ -197,19 +202,24 @@ class _TaskListState extends State<_TaskList> with AutomaticKeepAliveClientMixin
               label: Text(widget.scanLabel!),
               onPressed: () => scanAndShow(context),
             ),
-      if (widget.returns.isNotEmpty)
-        () => Text('To Return (${widget.returns.length})\nBring these back. The office scans them in.',
-            style: TextStyle(fontWeight: FontWeight.w700, color: ez.textStrong)),
-      if (widget.returns.any((r) => !r.handedIn))
+      if (returns.isNotEmpty)
+        () => ReturnsBubble(
+              parcels: widget.returns,
+              open: returnsOpen,
+              found: searching ? returns.length : null,
+              onTap: searching ? null : () => setState(() => _returnsOpen = !_returnsOpen),
+            ),
+      if (returnsOpen && returns.any((r) => !r.handedIn))
         () => OutlinedButton.icon(
               icon: const Icon(Icons.qr_code_scanner),
               label: const Text('Scan parcel to hand in'),
               onPressed: () => scanToHandIn(context),
             ),
-      for (final r in widget.returns) () => ParcelReturnCard(r),
+      if (returnsOpen)
+        for (final r in returns) () => ParcelReturnCard(r, key: ValueKey('return-${r.id}')),
       for (final o in shown)
         () => widget.cardFor?.call(o) ?? TaskCard(key: ValueKey(o.id), order: o),
-      if (shown.isEmpty)
+      if (shown.isEmpty && (returns.isEmpty || !searching))
         () => Padding(
               padding: const EdgeInsets.symmetric(vertical: 60),
               child: Text(_filter.isActive ? 'No tasks match this filter.' : widget.empty,

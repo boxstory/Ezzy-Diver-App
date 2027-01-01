@@ -2,11 +2,15 @@ import 'package:ezzy_delivery/widgets/parcel_return_card.dart';
 import 'package:ezzy_delivery/models/driver_work.dart';
 import 'package:ezzy_delivery/models/order.dart';
 import 'package:ezzy_delivery/screens/scan_screen.dart';
+import 'package:ezzy_delivery/screens/tasks_screen.dart';
 import 'package:ezzy_delivery/models/task_filter.dart';
 import 'package:ezzy_delivery/services/api_exception.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
+import 'package:ezzy_delivery/state/notifications_provider.dart';
 import 'package:ezzy_delivery/state/orders_provider.dart';
+import 'package:ezzy_delivery/theme.dart';
+import 'package:ezzy_delivery/widgets/returns_bubble.dart';
 import 'package:ezzy_delivery/widgets/task_card.dart';
 import 'package:ezzy_delivery/widgets/task_filter_bar.dart';
 import 'package:flutter/material.dart';
@@ -220,5 +224,151 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byType(TextField), 'alya');
     expect(got!.query, 'alya');
+  });
+
+  testWidgets('the search also filters the parcels to return; the other filters do not', (tester) async {
+    tester.view.physicalSize = const Size(411, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = MockApiService();
+    final p = OrdersProvider(api, OfflineQueue())
+      ..orders = [pwaOrder(id: 'A-0165', status: 'in_progress', taskStatus: 'in_transit', name: 'Mary')]
+      ..toReturn = const [
+        ParcelReturn(id: 'DLT-1', orderNumber: 'ORD-0126', seller: 'Shop One', recipient: 'Saeed'),
+        ParcelReturn(id: 'DLT-2', orderNumber: 'ORD-0030', seller: 'Shop Two', recipient: 'Yousef', handedIn: true),
+      ];
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider<OrdersProvider>.value(value: p),
+        ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+      ],
+      child: const MaterialApp(home: TasksScreen()),
+    ));
+    await tester.pumpAndSettle();
+    List<String> parcels() =>
+        [for (final c in tester.widgetList<ParcelReturnCard>(find.byType(ParcelReturnCard))) c.parcel.id];
+    Future<void> search(String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pumpAndSettle();
+    }
+
+    expect(parcels(), isEmpty); // closed until tapped or searched
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+
+    await search('0165'); // only the delivery
+    expect(parcels(), isEmpty);
+    expect(find.byType(TaskCard), findsOneWidget);
+    expect(find.byType(ReturnsBubble), findsNothing);
+    expect(find.text('Scan parcel to hand in'), findsNothing);
+
+    await search('ord-0126'); // only a parcel, so not "no match"
+    expect(parcels(), ['DLT-1']);
+    expect(find.byType(TaskCard), findsNothing);
+    expect(find.text('1 of 2'), findsOneWidget);
+    expect(find.text('No tasks match this filter.'), findsNothing);
+
+    await search('yousef');
+    expect(parcels(), ['DLT-2']);
+    await search('shop one');
+    expect(parcels(), ['DLT-1']);
+    await search('nobody');
+    expect(parcels(), isEmpty);
+    expect(find.text('No tasks match this filter.'), findsOneWidget);
+
+    await search('');
+    expect(parcels(), isEmpty);
+    expect(find.byType(ReturnsBubble), findsOneWidget);
+
+    // A parcel has no area, zone or status to filter on: it stays in sight.
+    const r = [ParcelReturn(id: 'DLT-1')];
+    expect(const TaskFilter(area: 'doha', zone: '55', status: 'accepted').applyToReturns(r), r);
+  });
+
+  group('the returns bubble', () {
+    Future<OrdersProvider> pumpTasks(WidgetTester tester, List<ParcelReturn> parcels,
+        {ThemeData? theme, double textScale = 1}) async {
+      tester.view.physicalSize = const Size(360, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = MockApiService();
+      final p = OrdersProvider(api, OfflineQueue())..toReturn = parcels;
+      await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<OrdersProvider>.value(value: p),
+          ChangeNotifierProvider(create: (_) => NotificationsProvider(api)),
+        ],
+        child: MaterialApp(
+          theme: theme,
+          builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)), child: child!),
+          home: const TasksScreen(),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      return p;
+    }
+
+    const held = ParcelReturn(id: 'DLT-1', reason: 'failed');
+    const late = ParcelReturn(id: 'DLT-2', reason: 'failed', overdue: true);
+    const given = ParcelReturn(id: 'DLT-3', reason: 'failed', handedIn: true);
+
+    testWidgets('counts the parcels and opens and closes on tap', (tester) async {
+      await pumpTasks(tester, const [held, late, given]);
+      expect(find.text('Failed returns'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('2 still to return · 1 handed in'), findsOneWidget);
+      expect(find.text('1 overdue'), findsOneWidget);
+      expect(find.byType(ParcelReturnCard), findsNothing);
+      expect(find.text('Scan parcel to hand in'), findsNothing);
+
+      await tester.tap(find.byType(ReturnsBubble));
+      await tester.pumpAndSettle();
+      expect(find.byType(ParcelReturnCard), findsNWidgets(3));
+      expect(find.text('Scan parcel to hand in'), findsOneWidget);
+
+      await tester.tap(find.byType(ReturnsBubble));
+      await tester.pumpAndSettle();
+      expect(find.byType(ParcelReturnCard), findsNothing);
+    });
+
+    testWidgets('says when everything is handed in, with nothing left to scan', (tester) async {
+      await pumpTasks(tester, const [given]);
+      expect(find.text('All handed in. Waiting for staff to scan.'), findsOneWidget);
+      await tester.tap(find.byType(ReturnsBubble));
+      await tester.pumpAndSettle();
+      expect(find.byType(ParcelReturnCard), findsOneWidget);
+      expect(find.text('Scan parcel to hand in'), findsNothing);
+    });
+
+    testWidgets('is not called failed when a cancelled parcel is in it', (tester) async {
+      await pumpTasks(tester, const [held, ParcelReturn(id: 'DLT-4', reason: 'cancelled')]);
+      expect(find.text('Parcels to return'), findsOneWidget);
+      expect(find.text('Failed returns'), findsNothing);
+    });
+
+    testWidgets('is absent with nothing to return', (tester) async {
+      await pumpTasks(tester, const []);
+      expect(find.byType(ReturnsBubble), findsNothing);
+    });
+
+    testWidgets('fits a narrow phone with large text in dark mode', (tester) async {
+      await pumpTasks(tester, const [held, late, given], theme: ezzyDarkTheme, textScale: 2);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ReturnsBubble), findsOneWidget);
+    });
+
+    testWidgets('tells a screen reader it is a button that is closed or open', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpTasks(tester, const [held]);
+      final node = find.bySemanticsLabel(RegExp('Failed returns'));
+      expect(
+          tester.getSemantics(node),
+          isSemantics(isButton: true, hasExpandedState: true, isExpanded: false, hasTapAction: true));
+      await tester.tap(find.byType(ReturnsBubble));
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(node), isSemantics(isExpanded: true));
+      handle.dispose();
+    });
   });
 }

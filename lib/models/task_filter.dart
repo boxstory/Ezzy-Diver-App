@@ -1,3 +1,4 @@
+import 'driver_work.dart';
 import 'order.dart';
 
 /// The PWA task list's search, filters and sort, applied on the phone.
@@ -59,6 +60,16 @@ class TaskFilter {
     if (text.contains(q)) return true;
     final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
     return digits.isNotEmpty && (o.recipientPhone ?? '').replaceAll(RegExp(r'[^0-9]'), '').contains(digits);
+  }
+
+  /// The parcels to bring back that the search finds. Only the search hides one:
+  /// a parcel has no area, zone or status, and must not drop out of sight for that.
+  List<ParcelReturn> applyToReturns(Iterable<ParcelReturn> parcels) {
+    final q = query.trim().toLowerCase();
+    return [
+      for (final p in parcels)
+        if ([p.recipient, p.displayNumber, p.id, p.seller].join(' ').toLowerCase().contains(q)) p,
+    ];
   }
 
   List<Order> apply(Iterable<Order> orders) {

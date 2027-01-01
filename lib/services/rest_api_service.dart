@@ -22,6 +22,7 @@ import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
 import 'session_store.dart';
+import 'upload_file.dart';
 
 /// Outcome of a token refresh. [unreachable] means the refresh *response was
 /// lost* (no answer), which must not sign the driver out — see [RestApiService._refresh].
@@ -472,7 +473,7 @@ class RestApiService implements ApiService {
   Future<String> uploadAvatar(String photoPath) async {
     Future<http.BaseRequest> build() async {
       final req = http.MultipartRequest('POST', _url('driver/avatar'));
-      req.files.add(await http.MultipartFile.fromPath('photo', photoPath));
+      req.files.add(await uploadFile('photo', photoPath));
       return req;
     }
     final j = await _sendRaw(build, timeout: AppConfig.uploadTimeout);

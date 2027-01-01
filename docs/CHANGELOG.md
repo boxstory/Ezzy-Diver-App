@@ -4,6 +4,24 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2027-01-01
+- feat(ui): the app stays upright (portrait) when the phone is turned sideways.
+- release: app version is now 1.3.1 (build 5), so the in-app updater can offer it over 1.3.0.
+
+## 2026-12-31
+- fix(offline): deliveries not sent yet are no longer deleted when another driver signs in on the same phone. They stay
+  stored for the driver who made them, are sent only when that driver signs in there again, and the new driver is told.
+- backend(cod): an order the office adds to a hand-in is closed at once, so it cannot be handed in twice. Taking it off
+  gives it back to the driver. Needs the server update.
+- backend(cod): a refund paid at the door comes off once, not twice, when a rejected hand-in is sent again. Needs the
+  server update.
+- feat(tasks): parcels to bring back show on Active as one "Failed returns" bubble with the total, how many are still to
+  return and how many are overdue. Tap it, or search, to see the full cards and the scan button.
+- fix(tasks): the search on Active also filters the parcels under "To Return" (name, seller or number). Area, zone and
+  status still leave them in the list.
+- fix(profile): profile photo uploads are labelled as images; the server refused every one ("Invalid image file type").
+  The button stays hidden until profile editing is turned on.
+
 ## 2026-12-30
 - fix(brand): the Android app icon shows the whole bag; round icons cut off its bottom edge, and a faint ring is gone.
 - backend(contact): the server now has `POST /orders/{id}/contact`, so call attempts are kept as evidence and come back

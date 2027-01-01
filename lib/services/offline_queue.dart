@@ -13,10 +13,22 @@ class PendingAction {
   final String type; // start | deliver | fail | postpone | edit_location
   final Map<String, dynamic> data;
   final DateTime createdAt;
-  const PendingAction(this.id, this.orderId, this.type, this.data, this.createdAt);
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'orderId': orderId, 'type': type, 'data': data, 'createdAt': createdAt.toIso8601String()};
+  /// The driver who made it; only that driver's sign-in may send it. Null in work
+  /// queued before this was recorded.
+  final String? owner;
+  const PendingAction(this.id, this.orderId, this.type, this.data, this.createdAt, [this.owner]);
+
+  PendingAction ownedBy(String driverId) => PendingAction(id, orderId, type, data, createdAt, driverId);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'orderId': orderId,
+        'type': type,
+        'data': data,
+        'createdAt': createdAt.toIso8601String(),
+        if (owner != null) 'owner': owner,
+      };
 
   factory PendingAction.fromJson(Map<String, dynamic> j) => PendingAction(
         j['id'] as String,
@@ -24,6 +36,7 @@ class PendingAction {
         j['type'] as String,
         (j['data'] as Map).cast<String, dynamic>(),
         DateTime.parse(j['createdAt'] as String),
+        j['owner'] as String?,
       );
 
   /// The payment split is stored as a JSON string so it survives SharedPreferences;
@@ -91,8 +104,14 @@ class OfflineQueue {
   final _sending = <String>{};
 
   static const _key = 'ezzy_pending_actions';
+
+  /// Everything waiting on this phone, whoever made it.
   List<PendingAction>? _items;
   int _counter = 0;
+
+  /// The signed-in driver, and the one that work without a name belongs to.
+  String? _owner;
+  String? _unnamedOwner;
 
   /// False until the stored list has really been read. While it cannot be, new
   /// changes wait in memory and nothing is written, or it would wipe the old ones.
@@ -103,7 +122,35 @@ class OfflineQueue {
   bool get saved => _saved;
   bool _saved = true;
 
-  Future<List<PendingAction>> items() {
+  bool _mine(PendingAction a) => a.owner == _owner;
+
+  /// The changes of the signed-in driver. Another driver's stay stored, unseen.
+  Future<List<PendingAction>> items() async => (await _all()).where(_mine).toList();
+
+  /// How many changes of other drivers wait on this phone.
+  Future<int> othersWaiting() async => (await _all()).where((a) => !_mine(a)).length;
+
+  /// Makes [driverId] the driver whose changes are listed and sent. Work without a
+  /// name was made by [previous], the driver before. False while that could not be
+  /// stored: ask again with the same [previous] next time.
+  Future<bool> signIn(String driverId, {String? previous}) async {
+    _owner = driverId;
+    _unnamedOwner = previous ?? driverId;
+    final all = await _all();
+    _nameOwners(all);
+    await _persist();
+    return _saved;
+  }
+
+  void _nameOwners(List<PendingAction> all) {
+    final owner = _unnamedOwner;
+    if (owner == null) return;
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].owner == null) all[i] = all[i].ownedBy(owner);
+    }
+  }
+
+  Future<List<PendingAction>> _all() {
     if (_loaded) return Future.value(_items!);
     return _loading ??= _load().whenComplete(() => _loading = null);
   }
@@ -133,26 +180,27 @@ class OfflineQueue {
       // Unreadable text: there is nothing to keep.
     }
     // What was done while the store could not be read comes after what was in it.
+    _nameOwners(list);
     _items = [...list, ...?_items];
     _loaded = true;
     return _items!;
   }
 
   Future<void> _persist() async {
-    await items();
+    await _all();
     _saved = _loaded && await _cache.write(_key, jsonEncode(_items!.map((e) => e.toJson()).toList()));
   }
 
   Future<PendingAction> add(String orderId, String type, Map<String, dynamic> data) async {
     final id = '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
-    final a = PendingAction(id, orderId, type, await _keepFiles(id, data), DateTime.now());
-    (await items()).add(a);
+    final a = PendingAction(id, orderId, type, await _keepFiles(id, data), DateTime.now(), _owner);
+    (await _all()).add(a);
     await _persist();
     return a;
   }
 
   Future<void> remove(String id) async {
-    final list = await items();
+    final list = await _all();
     list.where((a) => a.id == id).forEach(_dropFiles);
     list.removeWhere((a) => a.id == id);
     await _persist();
@@ -212,10 +260,11 @@ class OfflineQueue {
     }
   }
 
+  /// Drops the signed-in driver's changes. Other drivers' work stays.
   Future<void> clear() async {
-    (await items()).forEach(_dropFiles);
-    _items = [];
-    _loaded = true; // Wiped on purpose, whatever was stored.
+    final all = await _all();
+    all.where(_mine).forEach(_dropFiles);
+    all.removeWhere(_mine);
     await _persist();
   }
 
@@ -227,7 +276,8 @@ class OfflineQueue {
     final synced = <Order>[];
     final rejected = <({String orderId, String reason})>[];
     final waiting = <String>{};
-    for (final a in List.of(await items())) {
+    for (final a in await items()) {
+      if (!_mine(a)) break; // Another driver signed in meanwhile.
       // Later changes to an order must not overtake the first one.
       if (waiting.contains(a.orderId) || _sending.contains(a.orderId)) {
         waiting.add(a.orderId);
