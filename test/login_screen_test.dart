@@ -54,14 +54,14 @@ class _FakeGoogle extends GoogleAuth {
   _FakeGoogle(this.token);
   final String? token;
   @override
-  Future<String?> idToken() async => token;
+  Future<GoogleGrant?> authorize() async => token == null ? null : GoogleGrant(token!, 'ver');
 }
 
 class _GoogleApi extends MockApiService {
   final tokens = <String>[];
   @override
-  Future<AuthSession> loginWithGoogle(String idToken) async {
-    tokens.add(idToken);
+  Future<AuthSession> loginWithGoogle(GoogleGrant grant) async {
+    tokens.add(grant.code);
     throw const ApiException(ApiErrorKind.forbidden, 'No account is linked to this Google account.',
         statusCode: 403);
   }
@@ -174,7 +174,7 @@ void main() {
     ]);
   });
 
-  testWidgets('Continue with Google sends the token and shows why the server refused it',
+  testWidgets('Continue with Google sends the code and shows why the server refused it',
       (tester) async {
     final api = _GoogleApi();
     await tester.pumpWidget(wrap(AuthProvider(api, SessionStore()), google: _FakeGoogle('tok')));
@@ -185,7 +185,7 @@ void main() {
     expect(find.text('No account is linked to this Google account.'), findsOneWidget);
   });
 
-  testWidgets('closing the Google picker leaves the screen ready, with no error', (tester) async {
+  testWidgets('closing the Google page leaves the screen ready, with no error', (tester) async {
     final api = _GoogleApi();
     final auth = AuthProvider(api, SessionStore());
     await tester.pumpWidget(wrap(auth, google: _FakeGoogle(null)));

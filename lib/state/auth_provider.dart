@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../models/order.dart';
 import '../services/api_exception.dart';
 import '../services/api_service.dart';
+import '../services/google_auth.dart';
 import '../services/session_store.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -39,10 +40,10 @@ class AuthProvider extends ChangeNotifier {
         return s;
       }, unauthorized: 'Invalid email or password');
 
-  /// [getIdToken] shows Google's account picker; null means the driver closed it.
-  Future<void> loginWithGoogle(Future<String?> Function() getIdToken) => _signIn(() async {
-        final token = await getIdToken();
-        return token == null ? null : _api.loginWithGoogle(token);
+  /// [authorize] opens Google in the browser; null means the driver closed it.
+  Future<void> loginWithGoogle(Future<GoogleGrant?> Function() authorize) => _signIn(() async {
+        final grant = await authorize();
+        return grant == null ? null : _api.loginWithGoogle(grant);
       }, unauthorized: 'Google sign-in failed. Please try again.');
 
   Future<void> _signIn(Future<AuthSession?> Function() open, {required String unauthorized}) async {

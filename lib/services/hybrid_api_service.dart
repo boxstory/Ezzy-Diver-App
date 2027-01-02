@@ -19,6 +19,7 @@ import '../models/settlement.dart';
 import '../models/transaction.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
+import 'google_auth.dart';
 import 'ezzy_api_service.dart';
 import 'rest_api_service.dart';
 import 'session_store.dart';
@@ -72,8 +73,8 @@ class HybridApiService implements ApiService {
       _openBoth((api) => api.login(email, password));
 
   @override
-  Future<AuthSession> loginWithGoogle(String idToken) =>
-      _openBoth((api) => api.loginWithGoogle(idToken));
+  Future<AuthSession> loginWithGoogle(GoogleGrant grant) =>
+      _openBoth((api) => api.loginWithGoogle(grant));
 
   Future<AuthSession> _openBoth(Future<AuthSession> Function(ApiService api) signIn) async {
     final session = await signIn(_orders);

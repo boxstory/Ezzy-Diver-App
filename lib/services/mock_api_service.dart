@@ -15,6 +15,7 @@ import '../models/parsed_address.dart';
 import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
+import 'google_auth.dart';
 
 /// In-memory backend for demos and tests. Used when API_BASE_URL is not set.
 class MockApiService implements ApiService {
@@ -87,7 +88,7 @@ class MockApiService implements ApiService {
   }
 
   @override
-  Future<AuthSession> loginWithGoogle(String idToken) => login('driver@3pl.com', 'password123');
+  Future<AuthSession> loginWithGoogle(GoogleGrant grant) => login('driver@3pl.com', 'password123');
 
   @override
   Future<void> logout() async {}

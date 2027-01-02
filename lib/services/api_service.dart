@@ -12,6 +12,7 @@ import '../models/cod_submit_result.dart';
 import '../models/hub_batch.dart';
 import '../models/parsed_address.dart';
 import '../models/driver_work.dart';
+import 'google_auth.dart';
 
 /// The contract between the app and any backend. See docs/API.md.
 ///
@@ -29,8 +30,8 @@ abstract class ApiService {
 
   Future<AuthSession> login(String email, String password);
 
-  /// Signs in a driver whose account is linked to the Google account in [idToken].
-  Future<AuthSession> loginWithGoogle(String idToken);
+  /// Signs in with what the website's Google login gave back to the app.
+  Future<AuthSession> loginWithGoogle(GoogleGrant grant);
 
   /// Revokes the session on the server (gap 4). Must not throw when offline.
   Future<void> logout();

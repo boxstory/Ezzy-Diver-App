@@ -20,7 +20,7 @@ class LoginScreen extends StatefulWidget {
   /// Where newer versions are looked up; tests pass a fake.
   final UpdateService? updates;
 
-  /// Google's account picker; tests pass a fake.
+  /// Google sign-in in the browser; tests pass a fake.
   final GoogleAuth? google;
   final bool showGoogle;
 
@@ -76,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _googleSignIn() {
     Haptics.selection();
-    context.read<AuthProvider>().loginWithGoogle((widget.google ?? GoogleAuth()).idToken);
+    context.read<AuthProvider>().loginWithGoogle((widget.google ?? GoogleAuth()).authorize);
   }
 
   void _forgotPassword() {

@@ -21,6 +21,7 @@ import '../models/parsed_address.dart';
 import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
+import 'google_auth.dart';
 import 'session_store.dart';
 import 'upload_file.dart';
 
@@ -62,8 +63,8 @@ class RestApiService implements ApiService {
   }
 
   @override
-  Future<AuthSession> loginWithGoogle(String idToken) async =>
-      _saveSession(await _send('POST', 'auth/google', body: {'idToken': idToken}, auth: false));
+  Future<AuthSession> loginWithGoogle(GoogleGrant grant) async =>
+      _saveSession(await _send('POST', 'auth/google', body: {'code': grant.code, 'verifier': grant.verifier}, auth: false));
 
   Future<AuthSession> _saveSession(Object? j) async {
     final s = AuthSession.fromJson(j as Map<String, dynamic>);

@@ -21,6 +21,7 @@ import '../models/parsed_address.dart';
 import '../models/driver_work.dart';
 import 'api_exception.dart';
 import 'api_service.dart';
+import 'google_auth.dart';
 import 'session_store.dart';
 import 'upload_file.dart';
 
@@ -61,8 +62,8 @@ class EzzyApiService implements ApiService {
       body: {'username': email.trim(), 'password': password}, auth: false));
 
   @override
-  Future<AuthSession> loginWithGoogle(String idToken) async => _saveSession(
-      await _send('POST', 'driver/google-login/', body: {'idToken': idToken}, auth: false));
+  Future<AuthSession> loginWithGoogle(GoogleGrant grant) async => _saveSession(
+      await _send('POST', 'driver/google-login/', body: {'code': grant.code, 'verifier': grant.verifier}, auth: false));
 
   Future<AuthSession> _saveSession(Object? json) async {
     final j = json as Map<String, dynamic>;

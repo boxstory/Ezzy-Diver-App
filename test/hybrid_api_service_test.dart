@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ezzy_delivery/models/driver_stats.dart';
 import 'package:ezzy_delivery/models/order.dart';
 import 'package:ezzy_delivery/services/api_exception.dart';
+import 'package:ezzy_delivery/services/google_auth.dart';
 import 'package:ezzy_delivery/services/hybrid_api_service.dart';
 import 'package:ezzy_delivery/services/mock_api_service.dart';
 import 'package:ezzy_delivery/services/offline_queue.dart';
@@ -114,14 +115,14 @@ void main() {
           ? _json({'token': 'tok1', 'driver': {'driver_id': 3, 'profile': {}}})
           : _json({'error': 'Driver account not approved'}, 403);
     });
-    await api.loginWithGoogle('gtok');
-    expect(jsonDecode(to('auth/google').body), {'idToken': 'gtok'});
-    expect(jsonDecode(to('driver/google-login/').body), {'idToken': 'gtok'});
+    await api.loginWithGoogle(const GoogleGrant('gcode', 'ver'));
+    expect(jsonDecode(to('auth/google').body), {'code': 'gcode', 'verifier': 'ver'});
+    expect(jsonDecode(to('driver/google-login/').body), {'code': 'gcode', 'verifier': 'ver'});
     expect((await orders.load())!.accessToken, 'acc1');
     expect((await wallet.load())!.accessToken, 'tok1');
 
     walletOk = false;
-    await expectLater(api.loginWithGoogle('gtok'), throwsA(isA<ApiException>()));
+    await expectLater(api.loginWithGoogle(const GoogleGrant('gcode', 'ver')), throwsA(isA<ApiException>()));
     expect(await orders.load(), isNull);
     expect(await wallet.load(), isNull);
   });

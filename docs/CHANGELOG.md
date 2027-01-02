@@ -4,7 +4,12 @@ Small running log of changes, kept alongside the work. One line per change.
 Git history is the full record; this is the quick human-readable view.
 Format: `YYYY-MM-DD — scope: what changed` (newest first).
 
+## 2027-01-02
+- release: app version is now 1.3.5 (build 9), built with "Continue with Google" switched on.
+
 ## 2027-01-01
+- feat(login): "Continue with Google" now uses the website's own Google login in the browser, then returns to the app, so
+  Google Cloud needs no change. Replaces the version in 1.3.4. Still switched off until the server update is live.
 - feat(login): "Continue with Google" for drivers whose account is linked to Google. Built but switched off: it needs the
   server update, this app's key in Google Cloud, and a build with `--dart-define=GOOGLE_LOGIN=true`.
 - fix(login): the LinkedIn link opens the right page, and the Google link shows a map pin.
